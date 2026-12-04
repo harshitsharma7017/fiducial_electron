@@ -1238,3 +1238,19 @@ India, keep their single form.)
 Saved clients, vehicles, travellers and PDFs are not touched. The log records only how many of each
 were reset (`quote.reset`). Code: `resetAll` in `src/main/quotes/service.ts`, `closePopups` in
 `src/main/insurers/portal-host.ts`, the button in `src/renderer/src/shell/AppShell.tsx`.
+
+## Go Digit: sign-in and the motor quick quote (1 December 2026)
+
+**Sign-in.** Digit Plus (plus.godigit.com) signs in at accounts.godigit.com with a mobile number and an OTP (or a code from the Digit Partner app); there is no password. Save sign-in keeps the advisor's registered mobile number only (encrypted, like the other sign-ins). The app fills it into the "Mob No." box (`#phone`); the advisor presses Send OTP and types the OTP. The app never presses Send OTP or Login and never sees an OTP. After sign-in Digit Plus shows Cloudflare's "Verify your browser" check, drawn in a frame from challenges.cloudflare.com: that frame (only) is allowed, and the advisor ticks it.
+
+**Motor quote** (`src/main/quotes/run-digit-motor.ts`, from the recording go-digit-2026-12-01T11-44-49-600Z). Vehicles → Motor quote → Get Go Digit premium, or Go Digit in Compare quotes:
+
+1. The tab loads `https://plus.godigit.com/#/motor-new` (a fresh form each time).
+2. Select Product Type: Four Wheeler for a private car, Two Wheeler for a two-wheeler; Comprehensive, or Third Party when the vehicle's cover is liability only.
+3. Vehicle with Registration, owner Individual, Bharat series No, the Registration Number, then Search: Digit fills the brand and variant in itself.
+4. City (the city part of the RTO city saved in the vehicle's Additional details) and, if given, the owner's pincode, each chosen from Digit's list.
+5. Previous Policy Expiry Date, claim in the last year, and the NCB, where Digit shows them.
+6. Get Quote; Digit's "Please verify Vehicle Registration Number, Vehicle Brand And Vehicle Variant. Do you want to proceed?" is answered Yes; Get Quote again if Digit still asks.
+7. The Final Premium is read (with the IDV Digit applied). Nothing past it is pressed: below the premium Digit asks for the proposal, KYC and payment.
+
+Needed on the vehicle: the registration number, the RTO city and the previous policy's end date (Additional details). A brand new vehicle gets Brand new vehicle chosen and its form handed over (that form was not recorded); a Bharat series number and commercial vehicles are refused. A step Digit does not take hands the form over: finish it on Digit Plus, then press Stop & make PDF. Checked against a local copy of the page: `npm run test:nia -- digit`.

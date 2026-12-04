@@ -1,7 +1,7 @@
 // Saved insurer sign-in details, kept in the encrypted vault (src/main/secrets/vault).
 //
 // - One vault entry per insurer, holding the user ID and password together, so a save is all or
-//   nothing.
+//   nothing. An OTP sign-in (Go Digit) keeps its mobile number with an empty password.
 // - The renderer can save and forget details, and ask whether some are saved. It can never read
 //   them back: only the portal window code in the main process reads them, to fill the
 //   insurer's own sign-in form.
@@ -23,7 +23,8 @@ export interface InsurerLogin {
 const storedLoginSchema = z.strictObject({
   v: z.literal(1),
   username: z.string().min(1).max(120),
-  password: z.string().min(1).max(256),
+  /** Empty for an OTP sign-in (Go Digit: a mobile number, no password). */
+  password: z.string().max(256),
 });
 
 /** Thrown with an application error code; carries no secret values. */

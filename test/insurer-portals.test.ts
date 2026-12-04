@@ -5,6 +5,7 @@ import {
   findPortal,
   INSURER_PORTALS,
   insurerPortalSchema,
+  isSignInPage,
   mayFillLogin,
   mayNavigate,
   secureUpgrade,
@@ -19,9 +20,10 @@ function portal(id: string): InsurerPortal {
 }
 
 describe('the insurer portal registry', () => {
-  it('lists the eight insurers Fiducial named, once each', () => {
+  it('lists the insurers Fiducial named, once each (Go Digit added on 1 December 2026)', () => {
     expect(INSURER_PORTALS.map((p) => p.id).sort()).toEqual([
       'bajaj-allianz',
+      'go-digit',
       'hdfc-ergo',
       'icici-lombard',
       'new-india',
@@ -32,13 +34,14 @@ describe('the insurer portal registry', () => {
     ]);
   });
 
-  it('uses saved sign-in details for the six password portals', () => {
+  it('uses saved sign-in details for the six password portals and Go Digit (its mobile number)', () => {
     expect(
       INSURER_PORTALS.filter(usesSavedLogin)
         .map((p) => p.id)
         .sort(),
     ).toEqual([
       'bajaj-allianz',
+      'go-digit',
       'hdfc-ergo',
       'icici-lombard',
       'new-india',
@@ -50,7 +53,18 @@ describe('the insurer portal registry', () => {
     expect(portal('hdfc-ergo').form).toBeUndefined();
   });
 
-  it('leaves the OTP portals (Star Health, Tata AIG) for later', () => {
+  it('fills only the mobile number of an OTP sign-in (Go Digit), never a password or OTP', () => {
+    expect(portal('go-digit')).toMatchObject({
+      loginMethod: 'otp',
+      automation: 'autofill',
+      barrier: 'otp',
+    });
+    expect(portal('go-digit').form).toMatchObject({ username: '#phone' });
+    expect(portal('go-digit').form?.password).toBeUndefined();
+    expect(portal('go-digit').form?.captcha).toBeUndefined();
+  });
+
+  it('leaves the other OTP portals (Star Health, Tata AIG) to sign in by hand', () => {
     for (const id of ['star-health', 'tata-aig']) {
       expect(portal(id)).toMatchObject({ loginMethod: 'otp', automation: 'later', barrier: 'otp' });
       expect(portal(id).form).toBeUndefined();
@@ -72,6 +86,8 @@ describe('the insurer portal registry', () => {
     ]) {
       expect(text.toUpperCase()).not.toContain(fragment.toUpperCase());
     }
+    // Nor a mobile number (Go Digit's user ID is one): never written here, saved by the advisor.
+    expect(text).not.toMatch(/(?<!\d)[6-9]\d{9}(?!\d)/);
   });
 
   it('rejects inconsistent entries', () => {
@@ -85,7 +101,9 @@ describe('the insurer portal registry', () => {
       { ...portal('hdfc-ergo'), automation: 'autofill' }, // autofill without a form
       { ...portal('hdfc-ergo'), shortcutPages: undefined }, // shortcut without its pages
       { ...portal('star-health'), automation: 'shortcut', shortcutPages: [{ path: '/' }] }, // OTP
-      { ...good, loginMethod: 'otp' }, // OTP is never filled
+      { ...good, loginMethod: 'otp' }, // an OTP sign-in never fills a password
+      { ...portal('go-digit'), form: { ...portal('go-digit').form, captcha: '#captcha' } },
+      { ...good, form: { ...good.form, password: undefined } }, // a password sign-in without one
       { ...good, form: { ...good.form, username: 'input{color:red}' } },
       { ...good, extra: true },
       { ...portal('hdfc-ergo'), allowedDomains: ['com'] }, // not a domain of its own
@@ -234,5 +252,73 @@ describe('secureUpgrade', () => {
       'https://pie.hdfcergo.com/Dashboard',
     );
     expect(secureUpgrade(hdfc, 'http://hdfcergo.com.evil.example/')).toBeNull();
+  });
+});
+
+describe('Go Digit (Digit Plus)', () => {
+  const digit = () => portal('go-digit');
+
+  it('opens Digit Plus and its sign-in, nothing else', () => {
+    expect(mayNavigate(digit(), 'https://plus.godigit.com/#/home', true)).toBe(true);
+    expect(
+      mayNavigate(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/protocol/openid-connect/auth?client_id=DigitPlus',
+        true,
+      ),
+    ).toBe(true);
+    // Its other godigit.com addresses, as its pages hand them out; never look-alikes or http.
+    expect(mayNavigate(digit(), 'https://www.godigit.com/', true)).toBe(true);
+    expect(mayNavigate(digit(), 'https://godigit.com.evil.example/', true)).toBe(false);
+    expect(mayNavigate(digit(), 'http://plus.godigit.com/', true)).toBe(false);
+    // Cloudflare's "Verify your browser" check after sign-in: in its frame, never as the page.
+    const check =
+      'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x';
+    expect(mayNavigate(digit(), check, false)).toBe(true);
+    expect(mayNavigate(digit(), check, true)).toBe(false);
+  });
+
+  it('fills the mobile number on its sign-in pages only', () => {
+    const accounts = 'https://accounts.godigit.com/auth/realms/ABS-21';
+    expect(
+      mayFillLogin(digit(), `${accounts}/protocol/openid-connect/auth?client_id=DigitPlus`),
+    ).toBe(true);
+    expect(mayFillLogin(digit(), `${accounts}/login-actions/authenticate?execution=x`)).toBe(true);
+    expect(mayFillLogin(digit(), `${accounts}/account`)).toBe(false);
+    expect(mayFillLogin(digit(), 'https://plus.godigit.com/#/home')).toBe(false);
+    expect(
+      mayFillLogin(digit(), `https://evil.example/auth/realms/ABS-21/login-actions/authenticate`),
+    ).toBe(false);
+  });
+
+  it('is waiting for sign-in on accounts.godigit.com, signed in on Digit Plus', () => {
+    // Any page there, not only the one with the mobile number box (the OTP, the Partner app code).
+    expect(
+      isSignInPage(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/login-actions/required-action',
+      ),
+    ).toBe(true);
+    expect(
+      isSignInPage(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/login-actions/authenticate',
+      ),
+    ).toBe(true);
+    expect(isSignInPage(digit(), 'https://plus.godigit.com/#/home')).toBe(false);
+  });
+
+  it('keeps the sign-in page rule of the other portals as it was', () => {
+    // A portal the app fills: its form's page only.
+    expect(
+      isSignInPage(portal('united-india'), 'https://www.uiic.in/GCWebPortal/login/LoginAction.do'),
+    ).toBe(true);
+    expect(
+      isSignInPage(portal('united-india'), 'https://www.uiic.in/GCWebPortal/login/HomeAction.do'),
+    ).toBe(false);
+    // Signed in by hand on the same site as the portal: never told apart (as before).
+    expect(isSignInPage(portal('star-health'), 'https://atompro.starhealth.in/sso/login')).toBe(
+      false,
+    );
   });
 });

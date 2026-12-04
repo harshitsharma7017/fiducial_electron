@@ -9,7 +9,8 @@
 // signed in: the in-page agent), npm run test:nia -- pie (HDFC ERGO's PIE motor forms and MST),
 // npm run test:nia -- icici (ICICI Lombard's NYSA motor quote), npm run test:nia -- bajaj (Bajaj
 // Allianz's Personal Accident quote), npm run test:nia -- nysa (ICICI Lombard's NYSA health site:
-// Elevate, International Travel, Student Medical Travel)
+// Elevate, International Travel, Student Medical Travel), npm run test:nia -- digit (Go Digit's
+// Digit Plus motor quick quote)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -51,6 +52,7 @@ const harness =
     alive: 'alive-harness.cjs',
     pie: 'pie-harness.cjs',
     icici: 'icici-harness.cjs',
+    digit: 'digit-harness.cjs',
     bajaj: 'bajaj-harness.cjs',
     nysa: 'nysa-harness.cjs',
     tabs: 'tabs-harness.cjs',

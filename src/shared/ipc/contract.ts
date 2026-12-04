@@ -37,6 +37,7 @@ import { niaPaRunSchema } from '../insurers/nia-pa';
 import { niaFireRunSchema } from '../insurers/nia-fire';
 import { nivaRunSchema } from '../insurers/niva-health';
 import { iciciMotorRunSchema } from '../insurers/icici';
+import { digitMotorRunSchema } from '../insurers/digit';
 import {
   ICICI_API_MODES,
   iciciApiHealthRunSchema,
@@ -140,7 +141,8 @@ export const saveLoginRequestSchema = z
   .object({
     id: insurerIdSchema,
     username: singleLine(120),
-    password: singleLine(256),
+    /** Left out for an OTP sign-in (Go Digit), whose user ID is the mobile number alone. */
+    password: singleLine(256).optional(),
   })
   .strict();
 
@@ -427,6 +429,16 @@ export const quoteRunRequestSchema = z.discriminatedUnion('product', [
       vehicleId: entityIdSchema,
       insurerId: insurerIdSchema,
       run: iciciMotorRunSchema,
+    })
+    .strict(),
+  // Go Digit's motor quick quote (Digit Plus), for a saved vehicle: its registration number
+  // (Digit fills the vehicle in from it) and the owner's pincode.
+  z
+    .object({
+      product: z.literal('digit-motor'),
+      vehicleId: entityIdSchema,
+      insurerId: insurerIdSchema,
+      run: digitMotorRunSchema,
     })
     .strict(),
   // ICICI Lombard by its partner API (no portal): a saved vehicle's motor premium.

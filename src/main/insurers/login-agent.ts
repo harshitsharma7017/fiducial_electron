@@ -13,6 +13,8 @@
 // - Fills a field only if it is empty: whatever the advisor has typed is kept.
 // - Sets values the way typing does (native setter, then input and change events), so Angular,
 //   AngularJS and Ionic forms see them.
+// - With no password box (an OTP sign-in: Go Digit), fills the mobile number box only. It never
+//   presses Send OTP and never sees an OTP.
 // - Focuses the CAPTCHA box if there is one. It never reads, solves or fills a CAPTCHA, never
 //   clicks a button and never submits the form: the advisor signs in.
 // - Returns field states only, never values.
@@ -22,7 +24,8 @@ export type FieldState = 'filled' | 'kept' | 'not-found' | 'ambiguous' | 'wrong-
 export interface FillCommand {
   op: 'fill';
   expectedOrigin: string;
-  selectors: { username: string; password: string; captcha?: string };
+  /** No password selector: an OTP sign-in, whose mobile number (the username) is filled alone. */
+  selectors: { username: string; password?: string; captcha?: string };
   username: string;
   password: string;
   /** How long to wait for the form to appear, in milliseconds. */
@@ -34,7 +37,8 @@ export type FillResult =
   | {
       ok: true;
       username: FieldState;
-      password: FieldState;
+      /** Absent for an OTP sign-in (no password box). */
+      password?: FieldState;
       captchaFocused: boolean;
     };
 
@@ -77,15 +81,44 @@ export async function insurerLoginAgent(command: FillCommand): Promise<FillResul
 
   if (!sameOrigin()) return { ok: false, reason: 'wrong-origin' };
 
-  // Wait for both fields to render (single-page apps draw the form after load).
+  // The prototype's setter, as typing would use, rather than one a framework put on the element.
+  const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const fill = (el: HTMLInputElement, value: string): FieldState => {
+    if (el.value !== '') return 'kept';
+    el.focus();
+    if (valueProperty?.set) valueProperty.set.call(el, value);
+    else el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.blur();
+    return 'filled';
+  };
+  // Wait for the fields to render (single-page apps draw the form after load).
   const deadline = Date.now() + Math.max(0, Math.min(command.waitMs, 30_000));
+  const passwordSelector = command.selectors.password;
   let user = lookup(command.selectors.username);
-  let pass = lookup(command.selectors.password);
+  if (passwordSelector === undefined) {
+    // An OTP sign-in: the mobile number box alone.
+    while (user.state === 'not-found' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (!sameOrigin()) return { ok: false, reason: 'wrong-origin' };
+      user = lookup(command.selectors.username);
+    }
+    if (user.state === 'not-found') return { ok: false, reason: 'form-not-found' };
+    if (user.el && !['text', 'tel', ''].includes(user.el.getAttribute('type') ?? '')) {
+      user = { el: null, state: 'wrong-type' };
+    }
+    if (user.el && !(await unlock(user.el))) user = { el: null, state: 'wrong-type' };
+    if (!user.el) return { ok: true, username: user.state ?? 'kept', captchaFocused: false };
+    if (!sameOrigin()) return { ok: false, reason: 'wrong-origin' };
+    return { ok: true, username: fill(user.el, command.username), captchaFocused: false };
+  }
+  let pass = lookup(passwordSelector);
   while ((user.state === 'not-found' || pass.state === 'not-found') && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250));
     if (!sameOrigin()) return { ok: false, reason: 'wrong-origin' };
     user = lookup(command.selectors.username);
-    pass = lookup(command.selectors.password);
+    pass = lookup(passwordSelector);
   }
   if (user.state === 'not-found' && pass.state === 'not-found') {
     return { ok: false, reason: 'form-not-found' };
@@ -109,18 +142,6 @@ export async function insurerLoginAgent(command: FillCommand): Promise<FillResul
   }
   if (!sameOrigin()) return { ok: false, reason: 'wrong-origin' };
 
-  // The prototype's setter, as typing would use, rather than one a framework put on the element.
-  const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-  const fill = (el: HTMLInputElement, value: string): FieldState => {
-    if (el.value !== '') return 'kept';
-    el.focus();
-    if (valueProperty?.set) valueProperty.set.call(el, value);
-    else el.value = value;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    el.blur();
-    return 'filled';
-  };
   const username = fill(user.el, command.username);
   const password = fill(pass.el, command.password);
 

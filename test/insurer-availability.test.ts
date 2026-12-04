@@ -1,6 +1,7 @@
 // Insurers paused in the app (request of 26 November 2026: New India, Star Health and Tata AIG
-// taken out "such that they can be brought back any time"): one list, read everywhere; a paused
-// insurer's quote is refused before anything is touched.
+// taken out "such that they can be brought back any time"; New India brought back on 1 December
+// 2026): one list, read everywhere; a paused insurer's quote is refused before anything is
+// touched.
 import { describe, expect, it } from 'vitest';
 import {
   isInsurerNamePaused,
@@ -13,26 +14,28 @@ import { createQuoteService } from '../src/main/quotes/service';
 import { createLogger } from '../src/main/logging/logger';
 
 describe('paused insurers', () => {
-  it('are New India, Star Health and Tata AIG, all known insurers', () => {
-    expect([...PAUSED_INSURERS].sort()).toEqual(['new-india', 'star-health', 'tata-aig']);
+  it('are Star Health and Tata AIG, all known insurers (New India is back)', () => {
+    expect([...PAUSED_INSURERS].sort()).toEqual(['star-health', 'tata-aig']);
     for (const id of PAUSED_INSURERS) {
       expect(INSURER_PORTALS.some((p) => p.id === id)).toBe(true);
     }
     expect(isInsurerPaused('united-india')).toBe(false);
+    expect(isInsurerPaused('new-india')).toBe(false);
   });
 
   it('are known by the names the screens show', () => {
-    expect(isInsurerNamePaused('New India Assurance')).toBe(true);
-    expect(isInsurerNamePaused('New India')).toBe(true);
+    expect(isInsurerNamePaused('New India Assurance')).toBe(false);
+    expect(isInsurerNamePaused('New India')).toBe(false);
     expect(isInsurerNamePaused('Star Health')).toBe(true);
+    expect(isInsurerNamePaused('Tata AIG')).toBe(true);
     expect(isInsurerNamePaused('United India')).toBe(false);
     expect(isInsurerNamePaused('ICICI Lombard')).toBe(false);
   });
 
-  it('take the pages quoted with New India only with them', () => {
-    expect(isPagePaused('rural')).toBe(true);
-    expect(isPagePaused('marine')).toBe(true);
-    expect(isPagePaused('properties')).toBe(true);
+  it('bring back the pages quoted with New India only, with New India', () => {
+    expect(isPagePaused('rural')).toBe(false);
+    expect(isPagePaused('marine')).toBe(false);
+    expect(isPagePaused('properties')).toBe(false);
     expect(isPagePaused('clients')).toBe(false);
     expect(isPagePaused('vehicles')).toBe(false);
   });
@@ -56,12 +59,12 @@ describe('paused insurers', () => {
     const result = await service.run({
       product: 'nia-health',
       clientId: '00000000-0000-4000-8000-000000000000',
-      insurerId: 'new-india',
+      insurerId: 'tata-aig',
       policy: 'arogya-sanjeevani',
       goodHealthConfirmed: true,
     });
     expect(result).toMatchObject({ outcome: 'refused' });
-    expect(result.message).toContain('New India Assurance is paused');
+    expect(result.message).toContain('Tata AIG is paused');
     expect(touched).toEqual([]);
   });
 });

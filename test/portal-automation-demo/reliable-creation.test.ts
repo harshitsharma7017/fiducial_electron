@@ -493,7 +493,16 @@ describe('the persistent audit trail', () => {
       verification: 'complete',
       fields: [],
     });
-    const text = readFileSync(join(dir, 'audit.jsonl'), 'utf8');
+    // Each record's own time ("ts") is left out: on the day the synthetic policy starts
+    // (2026-12-01) it would carry the same date, though no proposal value was written.
+    const text = readFileSync(join(dir, 'audit.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const { ts: _ts, ...rest } = JSON.parse(line) as Record<string, unknown>;
+        return JSON.stringify(rest);
+      })
+      .join('\n');
     for (const forbidden of [
       'Deccan',
       'Demo Admin',

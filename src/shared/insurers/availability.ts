@@ -4,13 +4,15 @@
 // tab in a client's Additional details) and its runs are refused; nothing of it is deleted: its
 // automation, saved sign-ins, client details and tests all stay as they are.
 //
-// To bring one back, take its id out of PAUSED_INSURERS. That is all.
+// To bring one back, take its id out of PAUSED_INSURERS. That is all. New India Assurance was
+// brought back on 1 December 2026 ("bring back New India Assurance"), with its Rural, Marine and
+// Property pages.
 //
 // Rural, Marine and Property clients are quoted with New India only: their pages are paused with
 // it (NEW_INDIA_PAGES) and come back with it.
 import { INSURER_PORTALS } from './portals';
 
-export const PAUSED_INSURERS: readonly string[] = ['new-india', 'star-health', 'tata-aig'];
+export const PAUSED_INSURERS: readonly string[] = ['star-health', 'tata-aig'];
 
 export function isInsurerPaused(insurerId: string): boolean {
   return PAUSED_INSURERS.includes(insurerId);

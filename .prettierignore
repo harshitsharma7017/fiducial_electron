@@ -9,3 +9,5 @@ spikes/
 docs/
 *.md
 *.pdf
+# New India's make/model/variant lists are kept as given (one make per line)
+src/shared/insurers/nia-models/

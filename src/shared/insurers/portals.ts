@@ -9,7 +9,8 @@
 // What the app does at sign-in (login automation, phase 1):
 // - "autofill": fills the saved user ID and password into the portal's own form. It never clicks
 //   the sign-in button and never touches a CAPTCHA: the advisor completes the CAPTCHA (if any) and
-//   signs in.
+//   signs in. For an OTP sign-in (Go Digit, 1 December 2026) it fills the saved mobile number
+//   only: the advisor presses Send OTP and types the OTP. An OTP is never saved or filled.
 // - "shortcut": for portals drawn on a canvas (HDFC ERGO is a Flutter app: no form fields to find
 //   and fill). The advisor clicks into the user ID box and presses the fill shortcut; the app then
 //   types the user ID, presses Tab and types the password, as a keyboard would, checking before
@@ -17,6 +18,7 @@
 // - "manual": opens the portal; the advisor signs in by hand.
 // - "later": OTP sign-in (Star Health, Tata AIG), not automated yet; the portal opens for manual
 //   sign-in.
+// User IDs and mobile numbers are never part of this file either: the advisor saves them.
 // User IDs and passwords are never part of this file: they live in the encrypted vault.
 import { z } from 'zod';
 import { insurerIdSchema } from '../contracts/insurer';
@@ -84,8 +86,10 @@ const loginPageSchema = z.strictObject({
 });
 
 const loginFormSchema = z.strictObject({
+  /** The user ID box (for an OTP sign-in, the mobile number box). */
   username: selector,
-  password: selector,
+  /** The password box; none for an OTP sign-in, which fills the mobile number only. */
+  password: selector.optional(),
   /** The CAPTCHA box, focused after filling so the advisor can type straight away. */
   captcha: selector.optional(),
   /** Pages the form may be filled on. Fill is refused anywhere else on the portal. */
@@ -168,8 +172,11 @@ export const insurerPortalSchema = z
   )
   .refine(
     (p) =>
-      p.loginMethod === 'password' || (p.automation !== 'autofill' && p.automation !== 'shortcut'),
-    'OTP is not filled',
+      p.loginMethod === 'password'
+        ? p.form === undefined || p.form.password !== undefined
+        : p.automation !== 'shortcut' &&
+          (p.form === undefined || (p.form.password === undefined && p.form.captcha === undefined)),
+    'a password sign-in fills a password; an OTP sign-in fills the mobile number only',
   );
 
 export type InsurerPortal = z.infer<typeof insurerPortalSchema>;
@@ -316,6 +323,38 @@ const PORTALS: readonly InsurerPortal[] = [
     advisorNote: 'Press Sign In.',
   },
   {
+    // Digit Plus, Go Digit's partner portal (added 1 December 2026). Its sign-in (Keycloak, realm
+    // ABS-21, at accounts.godigit.com) takes no fixed password: a mobile number and the OTP sent
+    // to it, or a code from the Digit Partner app. The app fills the saved mobile number into the
+    // "Mob No." box (#phone, its only visible box of that id; 1 December 2026); the advisor presses
+    // Send OTP and types the OTP. The app keeps the session. The portal sends the browser to its sign-in with fresh one-time values, so it
+    // opens at plus.godigit.com rather than at a copied sign-in address.
+    id: 'go-digit',
+    displayName: 'Go Digit',
+    startUrl: 'https://plus.godigit.com/',
+    homeUrl: 'https://plus.godigit.com/#/home',
+    loginOrigin: 'https://accounts.godigit.com',
+    allowedOrigins: ['https://plus.godigit.com', 'https://accounts.godigit.com'],
+    // After sign-in Digit Plus asks "Verify your browser": Cloudflare's check, drawn in a frame of
+    // its own (1 December 2026: blocked, the box stayed empty and the page went no further). The
+    // advisor ticks it; the app never touches it. Frames only: the tab itself never goes there.
+    subframeOrigins: ['https://challenges.cloudflare.com'],
+    allowedDomains: ['godigit.com'],
+    loginMethod: 'otp',
+    automation: 'autofill',
+    barrier: 'otp',
+    form: {
+      username: '#phone',
+      pages: [
+        { path: '/auth/realms/ABS-21/protocol/openid-connect/auth' },
+        { path: '/auth/realms/ABS-21/login-actions/authenticate' },
+      ],
+    },
+    inspectedOn: '2026-12-01',
+    advisorNote:
+      'OTP sign-in: the app fills your saved mobile number; press Send OTP and type the OTP. Or choose Authentication code and enter the code from the Digit Partner app.',
+  },
+  {
     id: 'star-health',
     displayName: 'Star Health',
     startUrl: 'https://atompro.starhealth.in/sso/login',
@@ -379,6 +418,27 @@ export function mayFillLogin(portal: InsurerPortal, url: string): boolean {
       parsed.pathname === page.path &&
       (page.hashPrefix === undefined || hashMatches(parsed.hash, page.hashPrefix)),
   );
+}
+
+/**
+ * Whether a page is the insurer's sign-in page: where the app fills sign-in details, or, for a
+ * portal signed in by hand or by OTP whose sign-in has a site of its own (Go Digit's accounts.godigit.com,
+ * apart from its plus.godigit.com), any page there. Until the tab leaves it, the advisor has not
+ * signed in ("Waiting for sign-in"; the session is not kept alive on it).
+ */
+export function isSignInPage(portal: InsurerPortal, url: string): boolean {
+  if (mayFillLogin(portal, url)) return true;
+  // A password sign-in the app fills: its form's pages only. An OTP sign-in (Go Digit) has more
+  // pages than the one with the mobile number box (the OTP, the Partner app code).
+  if (portal.loginMethod === 'password' && (portal.form || portal.shortcutPages)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  const appOrigin = new URL(portal.homeUrl ?? portal.startUrl).origin;
+  return portal.loginOrigin !== appOrigin && parsed.origin === portal.loginOrigin;
 }
 
 /** `#/login` matches `#/login`, `#/login?…` and `#/login/…`, never `#/loginhistory`. */

@@ -88,10 +88,18 @@ export function createInsurerService(deps: {
       const portal = findPortal(request.id);
       // Only portals the app fills keep sign-in details: nothing is stored that is never used.
       if (!portal || !usesSavedLogin(portal)) throw new AppException('VALIDATION_FAILED');
+      // A password sign-in keeps both; an OTP sign-in (Go Digit) its 10-digit mobile number only.
+      const otp = portal.loginMethod === 'otp';
+      if (
+        otp
+          ? request.password !== undefined || !/^\d{10}$/.test(request.username)
+          : !request.password
+      )
+        throw new AppException('VALIDATION_FAILED');
       try {
         await deps.credentials.save(portal.id, {
           username: request.username,
-          password: request.password,
+          password: otp ? '' : request.password!,
         });
       } catch (err) {
         rethrow(err);

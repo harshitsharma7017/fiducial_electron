@@ -42,6 +42,7 @@ import {
   findPortal,
   INSURER_PORTALS,
   mayFillLogin,
+  isSignInPage,
   mayNavigate,
   secureUpgrade,
   type InsurerPortal,
@@ -192,7 +193,7 @@ export function createPortalWindows(deps: {
     pagesOf: (id) => host.pagesOf(id),
     signedIn: (id, url) => {
       const portal = findPortal(id);
-      return !!portal && mayNavigate(portal, url, true) && !mayFillLogin(portal, url);
+      return !!portal && mayNavigate(portal, url, true) && !isSignInPage(portal, url);
     },
     logger: deps.logger,
     ...(deps.onSessionsRunning ? { onRunning: deps.onSessionsRunning } : {}),
@@ -468,7 +469,7 @@ export function createPortalWindows(deps: {
       expectedOrigin: portal.loginOrigin,
       selectors: {
         username: form.username,
-        password: form.password,
+        ...(form.password ? { password: form.password } : {}),
         ...(form.captcha ? { captcha: form.captcha } : {}),
       },
       username: login.username,
@@ -485,7 +486,18 @@ export function createPortalWindows(deps: {
       record(portal, 'agent-failed');
       return;
     }
-    record(portal, fillOutcomeOf(result));
+    const outcome = fillOutcomeOf(result);
+    // An OTP sign-in's later pages (the OTP, the Partner app code) have no mobile number box, or
+    // keep it locked with the number sent (1 December 2026: Go Digit, after Send OTP): nothing to
+    // fill there, and nothing wrong with the form.
+    if (
+      portal.loginMethod === 'otp' &&
+      (outcome === 'form-not-found' ||
+        outcome === 'field-not-found' ||
+        outcome === 'field-wrong-type')
+    )
+      return;
+    record(portal, outcome);
   }
 
   return {
@@ -526,7 +538,7 @@ export function createPortalWindows(deps: {
             !!page &&
             !page.isDestroyed() &&
             !!portal &&
-            mayFillLogin(portal, page.webContents.getURL())
+            isSignInPage(portal, page.webContents.getURL())
           );
         })(),
         lastSessionEnd: lastEnd.get(id) ?? null,

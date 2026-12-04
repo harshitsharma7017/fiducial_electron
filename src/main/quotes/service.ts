@@ -50,6 +50,7 @@ import {
 import { runNiaHealthQuote } from './run-nia-health';
 import { runNiaMotorQuote } from './run-nia-motor';
 import { runIciciMotorQuote } from './run-icici-motor';
+import { runDigitMotorQuote } from './run-digit-motor';
 import { IciciApiError, type IciciApiClient } from '../icici-api/client';
 import { runIciciHealthPremium } from '../icici-api/health';
 import { runIciciMotorPremium } from '../icici-api/motor';
@@ -243,6 +244,7 @@ const KIND: Partial<Record<QuoteRunRequest['product'], string>> = {
   motor: 'Motor',
   'hdfc-motor': 'Motor',
   'icici-motor': 'Motor',
+  'digit-motor': 'Motor',
   'icici-api-motor': 'Motor',
   'icici-api-health': 'Health',
   'travel-proposal': 'Travel',
@@ -264,6 +266,7 @@ const PRODUCT_TITLE: Partial<Record<QuoteRunRequest['product'], string>> = {
   'omp-proposal': 'Overseas Mediclaim',
   'hdfc-motor': 'motor',
   'icici-motor': 'motor',
+  'digit-motor': 'motor',
   'icici-api-motor': 'motor',
   'hdfc-mst': 'MST',
   'icici-elevate': 'Elevate',
@@ -381,7 +384,7 @@ export function createQuoteService(deps: {
       ? (
           await exec(page.webContents, {
             op: 'waitFor',
-            selector: portal.form.password,
+            selector: portal.form.password ?? portal.form.username,
             timeoutMs: 1500,
           })
         ).ok
@@ -1116,9 +1119,11 @@ export function createQuoteService(deps: {
                 request.product === 'icici-intl-travel' ||
                 request.product === 'icici-student-travel'
               ? insurerId !== 'icici-lombard'
-              : newIndiaOnly
-                ? insurerId !== 'new-india'
-                : insurerId !== 'united-india' && !newIndiaMotor;
+              : request.product === 'digit-motor'
+                ? insurerId !== 'go-digit'
+                : newIndiaOnly
+                  ? insurerId !== 'new-india'
+                  : insurerId !== 'united-india' && !newIndiaMotor;
     if (wrongInsurer) {
       return {
         outcome: 'refused',
@@ -1183,7 +1188,8 @@ export function createQuoteService(deps: {
     const subject =
       request.product === 'motor' ||
       request.product === 'hdfc-motor' ||
-      request.product === 'icici-motor'
+      request.product === 'icici-motor' ||
+      request.product === 'digit-motor'
         ? {
             kind: 'vehicle' as const,
             vehicle: (await deps.clients.getVehicle(request.vehicleId)).saved.vehicle,
@@ -1227,9 +1233,16 @@ export function createQuoteService(deps: {
                   run: request.run,
                   ...(deps.diagnose ? { diagnose: deps.diagnose } : {}),
                 })
-              : newIndiaMotor
-                ? await runNiaMotorQuote({ windows, vehicle: subject.vehicle, today })
-                : await runUiicMotorQuote({ windows, vehicle: subject.vehicle, today });
+              : request.product === 'digit-motor'
+                ? await runDigitMotorQuote({
+                    windows,
+                    vehicle: subject.vehicle,
+                    run: request.run,
+                    ...(deps.diagnose ? { diagnose: deps.diagnose } : {}),
+                  })
+                : newIndiaMotor
+                  ? await runNiaMotorQuote({ windows, vehicle: subject.vehicle, today })
+                  : await runUiicMotorQuote({ windows, vehicle: subject.vehicle, today });
       } else if (subject.kind === 'traveller') {
         const travel = {
           windows,
@@ -1335,6 +1348,7 @@ export function createQuoteService(deps: {
         request.product !== 'motor' &&
         request.product !== 'hdfc-motor' &&
         request.product !== 'icici-motor' &&
+        request.product !== 'digit-motor' &&
         request.product !== 'travel-proposal' &&
         request.product !== 'omp-proposal' &&
         request.product !== 'nia-travel' &&
@@ -1373,7 +1387,7 @@ export function createQuoteService(deps: {
                 clientName: subject.record.client.customer.name,
                 ...healthFacts(subject.record.client, today),
               }
-            : request.product === 'icici-motor'
+            : request.product === 'icici-motor' || request.product === 'digit-motor'
               ? {
                   clientName: null,
                   // ICICI works its own IDV out (shown with the premium), so the vehicle's is

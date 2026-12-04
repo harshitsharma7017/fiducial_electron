@@ -366,6 +366,10 @@ function MotorQuotePanel(props: { vehicle: VehicleSummary }): React.JSX.Element 
       <HdfcMotorSection vehicle={vehicle} />
       {iciciApi && <IciciApiMotorSection vehicle={vehicle} />}
       <IciciMotorSection vehicle={vehicle} />
+      {!isInsurerPaused('go-digit') &&
+        (vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler') && (
+          <DigitMotorSection vehicle={vehicle} />
+        )}
       {result && 'error' in result && (
         <p className="error" role="alert">
           {result.error}
@@ -588,6 +592,120 @@ function HdfcMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Element
             <ul>
               {result.toDo.map((t) => (
                 <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Go Digit: Digit Plus's motor quick quote for a registered vehicle, by its registration number:
+ * Digit fills the vehicle in itself (src/main/quotes/run-digit-motor.ts). A new vehicle is taken
+ * to the form with Brand new vehicle chosen and handed to the advisor (not recorded further).
+ */
+function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Element {
+  const { vehicle } = props;
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [pincode, setPincode] = useState('');
+  useSavedQuoteDetails(vehicle.id, (q) => {
+    if (q.registrationNumber) setRegistrationNumber(q.registrationNumber);
+  });
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<QuoteRunResultView | { error: string } | null>(null);
+  const isNew = vehicle.condition === 'new';
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    const r = await runQuote({
+      product: 'digit-motor',
+      vehicleId: vehicle.id,
+      insurerId: 'go-digit',
+      run: {
+        ...(!isNew && registrationNumber.trim() ? { registrationNumber } : {}),
+        ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
+      },
+    }).catch(() => null);
+    setBusy(false);
+    setResult(r?.ok ? r.data : { error: r ? r.error.message : 'The quote could not be started.' });
+    if (r?.ok && r.data.pdf) showAppScreens();
+  };
+  return (
+    <>
+      {isNew ? (
+        <p className="insurer-note">
+          <strong>Go Digit, motor (Brand new vehicle).</strong> Sign in to Go Digit. The app opens
+          Digit Plus&rsquo;s motor quote and chooses Brand new vehicle, then hands the form to you:
+          that form has not been recorded yet, so fill the vehicle there, press Get Quote, and press
+          Stop &amp; make PDF once the premium shows.
+        </p>
+      ) : (
+        <p className="insurer-note">
+          <strong>Go Digit, motor (Digit Plus).</strong> Sign in to Go Digit. The app opens the
+          motor quote, enters the registration number and presses Search (Digit fills the vehicle
+          in), chooses the RTO city, fills the previous policy, presses Get Quote and reads the
+          Final Premium. It presses nothing past Get Quote.
+        </p>
+      )}
+      <div className="form-grid">
+        {!isNew && (
+          <label>
+            Registration number{' '}
+            <input
+              value={registrationNumber}
+              onChange={(e) => setRegistrationNumber(e.target.value)}
+              placeholder="MH01AB1234"
+            />
+          </label>
+        )}
+        {!isNew && (
+          <label>
+            Owner&rsquo;s pincode (optional){' '}
+            <input
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value)}
+              inputMode="numeric"
+              maxLength={6}
+            />
+          </label>
+        )}
+      </div>
+      <div className="insurer-actions">
+        <button
+          type="button"
+          disabled={busy || (!isNew && registrationNumber.trim() === '')}
+          onClick={() => void run()}
+        >
+          {busy
+            ? 'Working on Digit Plus…'
+            : isNew
+              ? 'Open Go Digit Brand new vehicle'
+              : 'Get Go Digit premium'}
+        </button>
+      </div>
+      {result && 'error' in result && (
+        <p className="error" role="alert">
+          {result.error}
+        </p>
+      )}
+      {result && 'outcome' in result && (
+        <div role="status">
+          {result.premium && (
+            <p className="premium">
+              Final premium: <strong>₹{result.premium.amount}</strong> &mdash;{' '}
+              {result.premium.label}
+            </p>
+          )}
+          <p className={result.outcome === 'ready' ? undefined : 'error'}>
+            {result.step ? `${result.step}: ` : ''}
+            {result.message}
+          </p>
+          {result.problems.length > 0 && (
+            <ul>
+              {result.problems.map((p) => (
+                <li key={p}>{p}</li>
               ))}
             </ul>
           )}
