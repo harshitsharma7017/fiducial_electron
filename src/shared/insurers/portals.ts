@@ -9,15 +9,17 @@
 // What the app does at sign-in (login automation, phase 1):
 // - "autofill": fills the saved user ID and password into the portal's own form. It never clicks
 //   the sign-in button and never touches a CAPTCHA: the advisor completes the CAPTCHA (if any) and
-//   signs in. For an OTP sign-in (Go Digit, 1 December 2026) it fills the saved mobile number
-//   only: the advisor presses Send OTP and types the OTP. An OTP is never saved or filled.
+//   signs in. For an OTP sign-in it fills the saved ID only (Go Digit, 1 December 2026: the
+//   mobile number; Tata AIG, 8 December 2026: the producer's email address): the advisor asks for
+//   the OTP and types it. An OTP is never saved or filled. Where the user ID is asked alone first
+//   (Royal Sundaram, 8 December 2026), it fills the user ID, and the password once the advisor
+//   has pressed Sign In and the page shows its box.
 // - "shortcut": for portals drawn on a canvas (HDFC ERGO is a Flutter app: no form fields to find
 //   and fill). The advisor clicks into the user ID box and presses the fill shortcut; the app then
 //   types the user ID, presses Tab and types the password, as a keyboard would, checking before
 //   each step that the box with the cursor is the right kind (keyboard-fill.ts). It never clicks.
 // - "manual": opens the portal; the advisor signs in by hand.
-// - "later": OTP sign-in (Star Health, Tata AIG), not automated yet; the portal opens for manual
-//   sign-in.
+// - "later": OTP sign-in (Star Health), not automated yet; the portal opens for manual sign-in.
 // User IDs and mobile numbers are never part of this file either: the advisor saves them.
 // User IDs and passwords are never part of this file: they live in the encrypted vault.
 import { z } from 'zod';
@@ -40,6 +42,23 @@ export const LOGIN_BARRIERS = [
 export type LoginMethod = (typeof LOGIN_METHODS)[number];
 export type LoginAutomation = (typeof LOGIN_AUTOMATION)[number];
 export type LoginBarrier = (typeof LOGIN_BARRIERS)[number];
+
+/** What an OTP sign-in's saved ID is: a mobile number (Go Digit) or an email address (Tata AIG). */
+export const OTP_SIGN_IN_IDS = ['mobile', 'email'] as const;
+export type OtpSignInId = (typeof OTP_SIGN_IN_IDS)[number];
+
+/** The saved ID as the advisor typed it, tidied (spaces out of a mobile number), or null if it is not one. */
+export function otpSignInIdValue(kind: OtpSignInId, typed: string): string | null {
+  if (kind === 'mobile') {
+    const mobile = typed.replace(/\s/g, '');
+    return /^\d{10}$/.test(mobile) ? mobile : null;
+  }
+  const email = typed.trim();
+  // As Tata AIG's own check (8 December 2026): something@domain, no spaces.
+  return email.length <= 120 && /^[^\s@]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(email)
+    ? email
+    : null;
+}
 
 /** An https origin with no path, query or credentials, for example `https://portal.example`. */
 const httpsOrigin = z.string().refine((value) => {
@@ -92,6 +111,12 @@ const loginFormSchema = z.strictObject({
   password: selector.optional(),
   /** The CAPTCHA box, focused after filling so the advisor can type straight away. */
   captcha: selector.optional(),
+  /**
+   * The user ID is asked alone first, and the password box appears on the same page only after
+   * the advisor presses Sign In (Royal Sundaram). The app fills the user ID, then waits for the
+   * password box and fills it if the user ID in the page is still the saved one.
+   */
+  usernameFirst: z.literal(true).optional(),
   /** Pages the form may be filled on. Fill is refused anywhere else on the portal. */
   pages: z.array(loginPageSchema).min(1).max(5),
 });
@@ -133,6 +158,8 @@ export const insurerPortalSchema = z
     loginMethod: z.enum(LOGIN_METHODS),
     automation: z.enum(LOGIN_AUTOMATION),
     barrier: z.enum(LOGIN_BARRIERS),
+    /** An OTP sign-in the app fills: what its saved ID is. */
+    otpSignInId: z.enum(OTP_SIGN_IN_IDS).optional(),
     form: loginFormSchema.optional(),
     /** For "shortcut" portals: pages on which the shortcut may type sign-in details. */
     shortcutPages: z.array(loginPageSchema).min(1).max(5).optional(),
@@ -177,6 +204,15 @@ export const insurerPortalSchema = z
         : p.automation !== 'shortcut' &&
           (p.form === undefined || (p.form.password === undefined && p.form.captcha === undefined)),
     'a password sign-in fills a password; an OTP sign-in fills the mobile number only',
+  )
+  .refine(
+    (p) =>
+      (p.otpSignInId !== undefined) === (p.loginMethod === 'otp' && p.automation === 'autofill'),
+    'an OTP sign-in the app fills says what its saved ID is (and only that one)',
+  )
+  .refine(
+    (p) => !p.form?.usernameFirst || p.form.password !== undefined,
+    'a user ID asked first is followed by a password',
   );
 
 export type InsurerPortal = z.infer<typeof insurerPortalSchema>;
@@ -343,6 +379,7 @@ const PORTALS: readonly InsurerPortal[] = [
     loginMethod: 'otp',
     automation: 'autofill',
     barrier: 'otp',
+    otpSignInId: 'mobile',
     form: {
       username: '#phone',
       pages: [
@@ -353,6 +390,37 @@ const PORTALS: readonly InsurerPortal[] = [
     inspectedOn: '2026-12-01',
     advisorNote:
       'OTP sign-in: the app fills your saved mobile number; press Send OTP and type the OTP. Or choose Authentication code and enter the code from the Digit Partner app.',
+  },
+  {
+    // Royal Sundaram's iLounge (iPolicyMotor; added 8 December 2026). Read-only inspection of its
+    // sign-in page and its own login script (8 December 2026): the page asks for the Username
+    // alone (#uName) with Sign In; Royal Sundaram then decides, per user, what follows on the same
+    // page: the Password box (#pWord), with a CAPTCHA drawn on a canvas (#captcha) when it asks
+    // for one, or an OTP it sends by email (#otp, Validate OTP). The app fills the user ID, and
+    // the password once its box appears; the advisor presses Sign In both times, and types any
+    // CAPTCHA or OTP.
+    id: 'royal-sundaram',
+    displayName: 'Royal Sundaram',
+    startUrl: 'https://ilounge.royalsundaram.in/iPolicyMotor/login',
+    loginOrigin: 'https://ilounge.royalsundaram.in',
+    allowedOrigins: ['https://ilounge.royalsundaram.in'],
+    // Its products and services are on Royal Sundaram's other royalsundaram.in addresses (its
+    // script names api., kyc., commercial., mopis. and others).
+    allowedDomains: ['royalsundaram.in'],
+    subframeOrigins: [],
+    loginMethod: 'password',
+    automation: 'autofill',
+    barrier: 'canvas-captcha',
+    form: {
+      username: '#uName',
+      password: '#pWord',
+      captcha: '#captcha',
+      usernameFirst: true,
+      pages: [{ path: '/iPolicyMotor/login' }],
+    },
+    inspectedOn: '2026-12-08',
+    advisorNote:
+      'Press Sign In: the app then fills your password. Type the CAPTCHA if one is shown (or the OTP Royal Sundaram emails), then press Sign In.',
   },
   {
     id: 'star-health',
@@ -368,17 +436,30 @@ const PORTALS: readonly InsurerPortal[] = [
     advisorNote: 'OTP sign-in: not automated yet. Sign in by hand with the OTP.',
   },
   {
+    // Tata AIG eConnect V2 (sign-in automated 8 December 2026). Read-only inspection of its sign-in
+    // page and its own login script (8 December 2026): user type Producer, Employee or Other Role;
+    // a Producer types the Username (#user-name), which the page accepts only as an email address,
+    // presses Submit and types the OTP Tata AIG sends into six boxes. After three failed attempts
+    // it adds a Google reCAPTCHA (a frame of its own). The app fills the saved email; the advisor
+    // presses Submit and types the OTP.
     id: 'tata-aig',
     displayName: 'Tata AIG',
     startUrl: 'https://sellonline.tataaig.com/ipdsv2/login/#/login',
     loginOrigin: 'https://sellonline.tataaig.com',
     allowedOrigins: ['https://sellonline.tataaig.com'],
-    subframeOrigins: [],
+    allowedDomains: ['tataaig.com'],
+    subframeOrigins: ['https://www.google.com'],
     loginMethod: 'otp',
-    automation: 'later',
+    automation: 'autofill',
     barrier: 'otp',
-    inspectedOn: null,
-    advisorNote: 'OTP sign-in: not automated yet. Sign in by hand with the OTP.',
+    otpSignInId: 'email',
+    form: {
+      username: '#user-name',
+      pages: [{ path: '/ipdsv2/login/', hashPrefix: '#/login' }],
+    },
+    inspectedOn: '2026-12-08',
+    advisorNote:
+      'OTP sign-in: with Producer chosen, the app fills your saved email address; press Submit and type the OTP Tata AIG sends.',
   },
 ];
 

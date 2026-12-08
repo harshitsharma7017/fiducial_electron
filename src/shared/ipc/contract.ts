@@ -62,6 +62,7 @@ import {
   LOGIN_AUTOMATION,
   LOGIN_BARRIERS,
   LOGIN_METHODS,
+  OTP_SIGN_IN_IDS,
 } from '../insurers/portals';
 import { IPC_CHANNELS, type IpcChannel } from './channels';
 import { IMPORT_KINDS } from '../import/import-kinds';
@@ -88,6 +89,8 @@ export const insurerPortalViewSchema = z
     id: insurerIdSchema,
     displayName: shortText(80),
     loginMethod: z.enum(LOGIN_METHODS),
+    /** An OTP sign-in the app fills: what its saved ID is (a mobile number or an email address). */
+    otpSignInId: z.enum(OTP_SIGN_IN_IDS).nullable(),
     automation: z.enum(LOGIN_AUTOMATION),
     barrier: z.enum(LOGIN_BARRIERS),
     advisorNote: z.string().max(240),
@@ -141,7 +144,7 @@ export const saveLoginRequestSchema = z
   .object({
     id: insurerIdSchema,
     username: singleLine(120),
-    /** Left out for an OTP sign-in (Go Digit), whose user ID is the mobile number alone. */
+    /** Left out for an OTP sign-in, whose ID (a mobile number or an email address) is saved alone. */
     password: singleLine(256).optional(),
   })
   .strict();

@@ -6,13 +6,13 @@
 //
 // To bring one back, take its id out of PAUSED_INSURERS. That is all. New India Assurance was
 // brought back on 1 December 2026 ("bring back New India Assurance"), with its Rural, Marine and
-// Property pages.
+// Property pages. Tata AIG was brought back on 8 December 2026, with its OTP sign-in filled.
 //
 // Rural, Marine and Property clients are quoted with New India only: their pages are paused with
 // it (NEW_INDIA_PAGES) and come back with it.
 import { INSURER_PORTALS } from './portals';
 
-export const PAUSED_INSURERS: readonly string[] = ['star-health', 'tata-aig'];
+export const PAUSED_INSURERS: readonly string[] = ['star-health'];
 
 export function isInsurerPaused(insurerId: string): boolean {
   return PAUSED_INSURERS.includes(insurerId);

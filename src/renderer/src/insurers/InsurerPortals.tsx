@@ -34,6 +34,7 @@ import { ActionMenu, type MenuEntry } from '../ui/Menu';
 import { PageHeader, SkeletonCards } from '../ui/PageHeader';
 import { toast } from '../ui/toast';
 import type { FillOutcome } from '../../../shared/insurers/fill-outcomes';
+import { otpSignInIdValue } from '../../../shared/insurers/portals';
 import { SESSION_HOURS } from '../../../shared/insurers/session';
 import type { InsurerPortalList, InsurerPortalView } from '../../../shared/ipc/contract';
 import { Modal } from '../ui/Modal';
@@ -83,14 +84,21 @@ function usesLogin(portal: InsurerPortalView): boolean {
   return portal.automation === 'autofill' || portal.automation === 'shortcut';
 }
 
-/** What the saved sign-in is: an OTP sign-in (Go Digit) keeps the mobile number alone. */
+/** An OTP sign-in's saved ID, as the advisor reads it. */
+const OTP_ID_TEXT = { mobile: 'mobile number', email: 'email address' } as const;
+
+/**
+ * What the saved sign-in is: an OTP sign-in keeps its ID alone (Go Digit the mobile number, Tata
+ * AIG the email address).
+ */
 function savedWhat(portal: InsurerPortalView | undefined): string {
-  return portal?.loginMethod === 'otp' ? 'mobile number' : 'user ID and password';
+  if (portal?.loginMethod === 'otp') return OTP_ID_TEXT[portal.otpSignInId ?? 'mobile'];
+  return 'user ID and password';
 }
 
 function automationText(portal: InsurerPortalView): string {
   if (portal.automation === 'autofill' && portal.loginMethod === 'otp')
-    return 'Fills your mobile number; you press Send OTP';
+    return `Fills your ${savedWhat(portal)}; you ask for the OTP`;
   if (portal.automation === 'autofill') return 'Fills your user ID and password';
   if (portal.automation === 'shortcut') return 'Click Username, then press the fill shortcut';
   if (portal.automation === 'later') return 'OTP sign-in, by hand for now';
@@ -422,10 +430,10 @@ function InsurerCard(props: {
           {needsLogin && (
             <p>
               {portal.loginMethod === 'otp'
-                ? 'Save your registered mobile number once: the app then fills it into '
+                ? `Save your registered ${savedWhat(portal)} once: the app then fills it into `
                 : 'Save the user ID and password once: the app then fills them into '}
               {portal.displayName}&rsquo;s sign-in page
-              {portal.loginMethod === 'otp' ? '; you press Send OTP and type the OTP.' : '.'}
+              {portal.loginMethod === 'otp' ? '; you ask for the OTP and type it.' : '.'}
             </p>
           )}
           {portal.windowOpen && portal.signInPending && (
@@ -569,10 +577,12 @@ function LoginForm(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // An OTP sign-in (Go Digit) saves the mobile number alone: no password, and never an OTP.
-  const otp = props.portal.loginMethod === 'otp';
-  const mobile = username.replace(/\s/g, '');
-  const ready = otp ? /^\d{10}$/.test(mobile) : !!username.trim() && !!password;
+  // An OTP sign-in saves its ID alone (a mobile number or an email address): no password, and
+  // never an OTP.
+  const otpId = props.portal.loginMethod === 'otp' ? (props.portal.otpSignInId ?? 'mobile') : null;
+  const otp = otpId !== null;
+  const otpValue = otpId ? otpSignInIdValue(otpId, username) : null;
+  const ready = otp ? otpValue !== null : !!username.trim() && !!password;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -581,7 +591,7 @@ function LoginForm(props: {
     const result = await window.fqf.insurers
       .saveLogin(
         otp
-          ? { id: props.portal.id, username: mobile }
+          ? { id: props.portal.id, username: otpValue ?? '' }
           : { id: props.portal.id, username: username.trim(), password },
       )
       .catch(() => null);
@@ -598,19 +608,27 @@ function LoginForm(props: {
     <form className="login-form" onSubmit={(event) => void submit(event)}>
       {otp && (
         <p className="muted">
-          {props.portal.displayName} signs in with an OTP. Save your registered mobile number: the
-          app fills it in, and you press Send OTP and type the OTP yourself.
+          {props.portal.displayName} signs in with an OTP. Save your registered{' '}
+          {savedWhat(props.portal)}: the app fills it in, and you ask for the OTP and type it
+          yourself.
         </p>
       )}
       <label>
-        {otp ? 'Registered mobile number' : 'User ID'}
+        {otpId === 'mobile'
+          ? 'Registered mobile number'
+          : otpId === 'email'
+            ? 'Registered email address'
+            : 'User ID'}
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="off"
           spellCheck={false}
-          maxLength={otp ? 14 : 120}
-          {...(otp ? { inputMode: 'numeric' as const, placeholder: '10 digits' } : {})}
+          maxLength={otpId === 'mobile' ? 14 : 120}
+          {...(otpId === 'mobile'
+            ? { inputMode: 'numeric' as const, placeholder: '10 digits' }
+            : {})}
+          {...(otpId === 'email' ? { type: 'email', inputMode: 'email' as const } : {})}
           required
         />
       </label>

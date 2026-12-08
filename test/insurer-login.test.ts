@@ -65,6 +65,8 @@ function fakeBackend(available = true): SecretBackend {
 const LOGIN = { username: 'SYNTHETIC.USER01', password: `Pw-${randomBytes(12).toString('hex')}` };
 /** A synthetic mobile number, for Go Digit's OTP sign-in. */
 const MOBILE = '9000000001';
+/** A synthetic email address, for Tata AIG's OTP sign-in (its Producer Username). */
+const EMAIL = 'synthetic.agent@example.com';
 
 function allBytes(dir: string): Buffer {
   return Buffer.concat(
@@ -243,7 +245,7 @@ describe('the insurer service', () => {
     const list = await insurers.list();
     expect(list.enabled).toBe(true);
     // Every insurer but the paused ones (shared/insurers/availability.ts).
-    expect(list.portals).toHaveLength(9 - PAUSED_INSURERS.length);
+    expect(list.portals).toHaveLength(10 - PAUSED_INSURERS.length);
     for (const id of PAUSED_INSURERS) expect(list.portals.some((p) => p.id === id)).toBe(false);
     expect(list.portals.find((p) => p.id === 'united-india')).toMatchObject({
       loginSaved: true,
@@ -253,6 +255,10 @@ describe('the insurer service', () => {
     });
     expect(list.portals.find((p) => p.id === 'bajaj-allianz')?.signInPending).toBe(false);
     expect(list.portals.find((p) => p.id === 'bajaj-allianz')?.sessionEndsAt).toBeNull();
+    // What an OTP sign-in saves, for the save form; nothing for a password sign-in.
+    expect(list.portals.find((p) => p.id === 'go-digit')?.otpSignInId).toBe('mobile');
+    expect(list.portals.find((p) => p.id === 'tata-aig')?.otpSignInId).toBe('email');
+    expect(list.portals.find((p) => p.id === 'royal-sundaram')?.otpSignInId).toBeNull();
     expect(JSON.stringify(list)).not.toContain(LOGIN.username);
     expect(JSON.stringify(list)).not.toContain(LOGIN.password);
     expect(ipcContract['insurers:list'].response.safeParse(list).success).toBe(true);
@@ -271,7 +277,7 @@ describe('the insurer service', () => {
 
   it('stores sign-in details only for portals it fills', async () => {
     const { insurers, credentials } = service(true);
-    for (const id of ['star-health', 'tata-aig', 'no-such-insurer']) {
+    for (const id of ['star-health', 'no-such-insurer']) {
       await expect(insurers.saveLogin({ id, ...LOGIN })).rejects.toMatchObject({
         code: 'VALIDATION_FAILED',
       });
@@ -294,6 +300,36 @@ describe('the insurer service', () => {
       });
     }
     expect(credentials.calls).toEqual(['save:go-digit']);
+  });
+
+  it("saves Tata AIG's email address alone, tidied, and nothing else for it", async () => {
+    const { insurers, credentials } = service(true);
+    await insurers.saveLogin({ id: 'tata-aig', username: `  ${EMAIL} ` });
+    expect(await credentials.read('tata-aig')).toEqual({ username: EMAIL, password: '' });
+    for (const request of [
+      { id: 'tata-aig', username: EMAIL, password: LOGIN.password }, // never a password (or OTP)
+      { id: 'tata-aig', username: MOBILE }, // its Producer Username is an email address
+      { id: 'tata-aig', username: '+91 90000 00001' },
+      { id: 'tata-aig', username: LOGIN.username },
+      { id: 'go-digit', username: EMAIL }, // and Go Digit's is a mobile number
+    ]) {
+      await expect(insurers.saveLogin(request)).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+    }
+    // A mobile number typed with spaces is kept as its 10 digits.
+    await insurers.saveLogin({ id: 'go-digit', username: '90000 00001' });
+    expect(await credentials.read('go-digit')).toEqual({ username: MOBILE, password: '' });
+    expect(credentials.calls).toEqual(['save:tata-aig', 'save:go-digit']);
+  });
+
+  it("saves Royal Sundaram's user ID and password, as a password sign-in", async () => {
+    const { insurers, credentials } = service(true);
+    await insurers.saveLogin({ id: 'royal-sundaram', ...LOGIN });
+    expect(await credentials.read('royal-sundaram')).toEqual(LOGIN);
+    await expect(
+      insurers.saveLogin({ id: 'royal-sundaram', username: LOGIN.username }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 
   it('reports an unavailable vault without failing the list', async () => {
