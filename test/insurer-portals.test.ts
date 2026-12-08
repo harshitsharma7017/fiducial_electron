@@ -5,8 +5,10 @@ import {
   findPortal,
   INSURER_PORTALS,
   insurerPortalSchema,
+  isSignInPage,
   mayFillLogin,
   mayNavigate,
+  otpSignInIdValue,
   secureUpgrade,
   usesSavedLogin,
   type InsurerPortal,
@@ -19,30 +21,35 @@ function portal(id: string): InsurerPortal {
 }
 
 describe('the insurer portal registry', () => {
-  it('lists the eight insurers Fiducial named, once each', () => {
+  it('lists the insurers Fiducial named, once each (Go Digit 1 December, Royal Sundaram 8 December 2026)', () => {
     expect(INSURER_PORTALS.map((p) => p.id).sort()).toEqual([
       'bajaj-allianz',
+      'go-digit',
       'hdfc-ergo',
       'icici-lombard',
       'new-india',
       'niva-bupa',
+      'royal-sundaram',
       'star-health',
       'tata-aig',
       'united-india',
     ]);
   });
 
-  it('uses saved sign-in details for the six password portals', () => {
+  it('uses saved sign-in details for the seven password portals, Go Digit and Tata AIG (their OTP ID)', () => {
     expect(
       INSURER_PORTALS.filter(usesSavedLogin)
         .map((p) => p.id)
         .sort(),
     ).toEqual([
       'bajaj-allianz',
+      'go-digit',
       'hdfc-ergo',
       'icici-lombard',
       'new-india',
       'niva-bupa',
+      'royal-sundaram',
+      'tata-aig',
       'united-india',
     ]);
     // HDFC ERGO draws its page on a canvas: filled by keyboard after the advisor's click.
@@ -50,11 +57,66 @@ describe('the insurer portal registry', () => {
     expect(portal('hdfc-ergo').form).toBeUndefined();
   });
 
-  it('leaves the OTP portals (Star Health, Tata AIG) for later', () => {
-    for (const id of ['star-health', 'tata-aig']) {
-      expect(portal(id)).toMatchObject({ loginMethod: 'otp', automation: 'later', barrier: 'otp' });
-      expect(portal(id).form).toBeUndefined();
-    }
+  it('fills only the mobile number of an OTP sign-in (Go Digit), never a password or OTP', () => {
+    expect(portal('go-digit')).toMatchObject({
+      loginMethod: 'otp',
+      automation: 'autofill',
+      barrier: 'otp',
+    });
+    expect(portal('go-digit').form).toMatchObject({ username: '#phone' });
+    expect(portal('go-digit').form?.password).toBeUndefined();
+    expect(portal('go-digit').form?.captcha).toBeUndefined();
+    expect(portal('go-digit').otpSignInId).toBe('mobile');
+  });
+
+  it('fills only the email address of Tata AIG (its Producer Username), never an OTP', () => {
+    expect(portal('tata-aig')).toMatchObject({
+      loginMethod: 'otp',
+      automation: 'autofill',
+      barrier: 'otp',
+      otpSignInId: 'email',
+    });
+    expect(portal('tata-aig').form).toEqual({
+      username: '#user-name',
+      pages: [{ path: '/ipdsv2/login/', hashPrefix: '#/login' }],
+    });
+  });
+
+  it("fills Royal Sundaram's user ID first, its password once the page asks for it", () => {
+    expect(portal('royal-sundaram')).toMatchObject({
+      loginMethod: 'password',
+      automation: 'autofill',
+      form: { username: '#uName', password: '#pWord', captcha: '#captcha', usernameFirst: true },
+    });
+    expect(portal('royal-sundaram').otpSignInId).toBeUndefined();
+  });
+
+  it('leaves Star Health to sign in by hand', () => {
+    expect(portal('star-health')).toMatchObject({
+      loginMethod: 'otp',
+      automation: 'later',
+      barrier: 'otp',
+    });
+    expect(portal('star-health').form).toBeUndefined();
+  });
+
+  it('takes an OTP ID only in its own form: 10 digits, or an email address', () => {
+    expect(otpSignInIdValue('mobile', '90000 00001')).toBe('9000000001');
+    expect(otpSignInIdValue('mobile', '+91 9000000001')).toBeNull();
+    expect(otpSignInIdValue('mobile', 'agent@example.com')).toBeNull();
+    expect(otpSignInIdValue('email', ' agent@example.com ')).toBe('agent@example.com');
+    expect(otpSignInIdValue('email', 'agent.one@mail.example.co.in')).toBe(
+      'agent.one@mail.example.co.in',
+    );
+    for (const no of [
+      '9000000001',
+      '+91 90000 00001',
+      'agent@',
+      '@example.com',
+      'a b@example.com',
+      'agent@example',
+    ])
+      expect(otpSignInIdValue('email', no)).toBeNull();
   });
 
   it('holds no sign-in details, only addresses and selectors', () => {
@@ -67,11 +129,16 @@ describe('the insurer portal registry', () => {
       'LC00000',
       'IM-80',
       'BR039',
+      'BA5042',
       '@fiducial',
       '@brbajaj',
     ]) {
       expect(text.toUpperCase()).not.toContain(fragment.toUpperCase());
     }
+    // Nor a mobile number (Go Digit's and Tata AIG's IDs were given as ones): never written here,
+    // saved by the advisor. Written with spaces too ("+91 9xxxx xxxxx").
+    expect(text).not.toMatch(/(?<!\d)[6-9]\d{9}(?!\d)/);
+    expect(text).not.toMatch(/[6-9]\d{4} \d{5}/);
   });
 
   it('rejects inconsistent entries', () => {
@@ -85,9 +152,17 @@ describe('the insurer portal registry', () => {
       { ...portal('hdfc-ergo'), automation: 'autofill' }, // autofill without a form
       { ...portal('hdfc-ergo'), shortcutPages: undefined }, // shortcut without its pages
       { ...portal('star-health'), automation: 'shortcut', shortcutPages: [{ path: '/' }] }, // OTP
-      { ...good, loginMethod: 'otp' }, // OTP is never filled
+      { ...good, loginMethod: 'otp' }, // an OTP sign-in never fills a password
+      { ...portal('go-digit'), form: { ...portal('go-digit').form, captcha: '#captcha' } },
+      { ...good, form: { ...good.form, password: undefined } }, // a password sign-in without one
       { ...good, form: { ...good.form, username: 'input{color:red}' } },
       { ...good, extra: true },
+      { ...portal('go-digit'), otpSignInId: undefined }, // an OTP sign-in filled: which ID?
+      { ...good, otpSignInId: 'mobile' }, // a password sign-in has no OTP ID
+      { ...portal('star-health'), otpSignInId: 'email' }, // not filled: nothing saved
+      { ...portal('tata-aig'), otpSignInId: 'phone' },
+      { ...portal('tata-aig'), form: { ...portal('tata-aig').form, usernameFirst: true } }, // no password
+      { ...good, form: { ...good.form, usernameFirst: false } },
       { ...portal('hdfc-ergo'), allowedDomains: ['com'] }, // not a domain of its own
       { ...portal('hdfc-ergo'), allowedDomains: ['example.com'] }, // not the login's domain
     ];
@@ -105,6 +180,8 @@ describe('mayFillLogin', () => {
     ['icici-lombard', 'https://nysa.icicilombard.com/#/login?returnUrl=%2Fhome'],
     ['hdfc-ergo', 'https://1up.hdfcergo.com/'],
     ['niva-bupa', 'https://uno.nivabupa.com/uno/#/login'],
+    ['royal-sundaram', 'https://ilounge.royalsundaram.in/iPolicyMotor/login'],
+    ['tata-aig', 'https://sellonline.tataaig.com/ipdsv2/login/#/login'],
     [
       'bajaj-allianz',
       'https://auth.prod.bajajgeneral.com/auth/realms/Bagic/protocol/openid-connect/auth?client_id=PartnerPortal&state=x',
@@ -134,7 +211,11 @@ describe('mayFillLogin', () => {
     // Other pages of the canvas portal, and portals without a fillable form.
     ['hdfc-ergo', 'https://1up.hdfcergo.com/home'],
     ['star-health', 'https://atompro.starhealth.in/sso/login'],
-    ['tata-aig', 'https://sellonline.tataaig.com/ipdsv2/login/#/login'],
+    // Tata AIG's and Royal Sundaram's other pages (the motor form Fiducial linked, signed in).
+    ['tata-aig', 'https://sellonline.tataaig.com/ipdsv2/motor/privatecar/#/fwplan'],
+    ['tata-aig', 'https://sellonline.tataaig.com/ipdsv2/login/#/allapplication'],
+    ['royal-sundaram', 'https://ilounge.royalsundaram.in/iPolicyMotor/home'],
+    ['royal-sundaram', 'https://ilounge.royalsundaram.net/iPolicyMotor/login'],
     ['united-india', 'not a url'],
   ])('refuses %s at %s', (id, url) => {
     expect(mayFillLogin(portal(id), url)).toBe(false);
@@ -234,5 +315,109 @@ describe('secureUpgrade', () => {
       'https://pie.hdfcergo.com/Dashboard',
     );
     expect(secureUpgrade(hdfc, 'http://hdfcergo.com.evil.example/')).toBeNull();
+  });
+});
+
+describe('Go Digit (Digit Plus)', () => {
+  const digit = () => portal('go-digit');
+
+  it('opens Digit Plus and its sign-in, nothing else', () => {
+    expect(mayNavigate(digit(), 'https://plus.godigit.com/#/home', true)).toBe(true);
+    expect(
+      mayNavigate(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/protocol/openid-connect/auth?client_id=DigitPlus',
+        true,
+      ),
+    ).toBe(true);
+    // Its other godigit.com addresses, as its pages hand them out; never look-alikes or http.
+    expect(mayNavigate(digit(), 'https://www.godigit.com/', true)).toBe(true);
+    expect(mayNavigate(digit(), 'https://godigit.com.evil.example/', true)).toBe(false);
+    expect(mayNavigate(digit(), 'http://plus.godigit.com/', true)).toBe(false);
+    // Cloudflare's "Verify your browser" check after sign-in: in its frame, never as the page.
+    const check =
+      'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x';
+    expect(mayNavigate(digit(), check, false)).toBe(true);
+    expect(mayNavigate(digit(), check, true)).toBe(false);
+  });
+
+  it('fills the mobile number on its sign-in pages only', () => {
+    const accounts = 'https://accounts.godigit.com/auth/realms/ABS-21';
+    expect(
+      mayFillLogin(digit(), `${accounts}/protocol/openid-connect/auth?client_id=DigitPlus`),
+    ).toBe(true);
+    expect(mayFillLogin(digit(), `${accounts}/login-actions/authenticate?execution=x`)).toBe(true);
+    expect(mayFillLogin(digit(), `${accounts}/account`)).toBe(false);
+    expect(mayFillLogin(digit(), 'https://plus.godigit.com/#/home')).toBe(false);
+    expect(
+      mayFillLogin(digit(), `https://evil.example/auth/realms/ABS-21/login-actions/authenticate`),
+    ).toBe(false);
+  });
+
+  it('is waiting for sign-in on accounts.godigit.com, signed in on Digit Plus', () => {
+    // Any page there, not only the one with the mobile number box (the OTP, the Partner app code).
+    expect(
+      isSignInPage(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/login-actions/required-action',
+      ),
+    ).toBe(true);
+    expect(
+      isSignInPage(
+        digit(),
+        'https://accounts.godigit.com/auth/realms/ABS-21/login-actions/authenticate',
+      ),
+    ).toBe(true);
+    expect(isSignInPage(digit(), 'https://plus.godigit.com/#/home')).toBe(false);
+  });
+
+  it('keeps the sign-in page rule of the other portals as it was', () => {
+    // A portal the app fills: its form's page only.
+    expect(
+      isSignInPage(portal('united-india'), 'https://www.uiic.in/GCWebPortal/login/LoginAction.do'),
+    ).toBe(true);
+    expect(
+      isSignInPage(portal('united-india'), 'https://www.uiic.in/GCWebPortal/login/HomeAction.do'),
+    ).toBe(false);
+    // Signed in by hand on the same site as the portal: never told apart (as before).
+    expect(isSignInPage(portal('star-health'), 'https://atompro.starhealth.in/sso/login')).toBe(
+      false,
+    );
+  });
+});
+
+describe('Royal Sundaram and Tata AIG (8 December 2026)', () => {
+  it('keeps each on its own site; reCAPTCHA in a frame on Tata AIG only', () => {
+    const rs = portal('royal-sundaram');
+    const tata = portal('tata-aig');
+    expect(mayNavigate(rs, 'https://ilounge.royalsundaram.in/iPolicyMotor/login', true)).toBe(true);
+    expect(mayNavigate(rs, 'https://kyc.royalsundaram.in/', true)).toBe(true);
+    expect(mayNavigate(rs, 'https://royalsundaram.in.evil.example/', true)).toBe(false);
+    expect(mayNavigate(rs, 'https://api.razorpay.com/v1/checkout/public', false)).toBe(false);
+    expect(mayNavigate(tata, 'https://sellonline.tataaig.com/ipdsv2/motor/privatecar/', true)).toBe(
+      true,
+    );
+    expect(mayNavigate(tata, 'https://www.google.com/recaptcha/api2/anchor', false)).toBe(true);
+    expect(mayNavigate(tata, 'https://www.google.com/', true)).toBe(false);
+    expect(mayNavigate(rs, 'https://www.google.com/recaptcha/api2/anchor', false)).toBe(false);
+  });
+
+  it('is waiting for sign-in on their sign-in pages only', () => {
+    expect(
+      isSignInPage(portal('royal-sundaram'), 'https://ilounge.royalsundaram.in/iPolicyMotor/login'),
+    ).toBe(true);
+    expect(
+      isSignInPage(portal('royal-sundaram'), 'https://ilounge.royalsundaram.in/iPolicyMotor/home'),
+    ).toBe(false);
+    // Tata AIG asks for the OTP on its sign-in page itself.
+    expect(
+      isSignInPage(portal('tata-aig'), 'https://sellonline.tataaig.com/ipdsv2/login/#/login'),
+    ).toBe(true);
+    expect(
+      isSignInPage(
+        portal('tata-aig'),
+        'https://sellonline.tataaig.com/ipdsv2/login/#/allapplication',
+      ),
+    ).toBe(false);
   });
 });

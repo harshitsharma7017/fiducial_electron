@@ -30,6 +30,7 @@ const WORLD_ID = 1801;
 const USER = 'SYNTHETIC.USER01';
 const PASS = 'Synthetic-Pw-9f3a';
 const PASS_WITH_SYMBOLS = 'Synth@Pass#9! x';
+const EMAIL = 'synthetic.agent@example.com';
 
 app.on('window-all-closed', () => {});
 app.on('render-process-gone', (_e, wc, details) =>
@@ -112,6 +113,15 @@ const CASES = [
     result: { ok: true, username: 'filled', password: 'filled', captchaFocused: false },
     values: { '#username': USER, '#password': PASS, '#rememberMe': 'on' },
     model: { username: USER, password: PASS },
+  },
+  {
+    name: 'Tata AIG: fills the Producer Username (the saved email) alone, never Submit',
+    path: '/ipdsv2/login/#/login',
+    selectors: { username: '#user-name' },
+    username: EMAIL,
+    result: { ok: true, username: 'filled', captchaFocused: false },
+    values: { '#user-name': EMAIL },
+    model: { username: EMAIL },
   },
   {
     name: 'refuses two matching user fields and fills nothing',
@@ -201,8 +211,8 @@ app.whenReady().then(async () => {
       op: 'fill',
       expectedOrigin: c.expectedOrigin ?? origin,
       selectors: c.selectors,
-      username: USER,
-      password: PASS,
+      username: c.username ?? USER,
+      password: c.password ?? PASS,
       waitMs: c.waitMs ?? 5000,
     };
     const result = await win.webContents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
@@ -227,7 +237,11 @@ app.whenReady().then(async () => {
 
     const problems = [];
     if (!same(result, c.result)) problems.push(`result ${JSON.stringify(result)}`);
-    if (JSON.stringify(result).includes(PASS) || JSON.stringify(result).includes(USER)) {
+    if (
+      JSON.stringify(result).includes(PASS) ||
+      JSON.stringify(result).includes(USER) ||
+      JSON.stringify(result).includes(EMAIL)
+    ) {
       problems.push('result carries a value');
     }
     if (!same(page.values, c.values)) problems.push(`values ${JSON.stringify(page.values)}`);

@@ -1,7 +1,16 @@
 // The vehicle form's details, for motor quotes. Shows only the details the chosen vehicle class
 // needs (as United India's Motor calculator asks for them), and for private cars and
-// two-wheelers the further details New India's forms ask for.
+// two-wheelers the further details New India's forms ask for (for other classes New India's make,
+// model and variant only).
+import { useState } from 'react';
 import { isInsurerPaused } from '../../../shared/insurers/availability';
+import {
+  niaMakes,
+  niaModelList,
+  niaModels,
+  niaVariants,
+  type NiaModelList,
+} from '../../../shared/insurers/nia-vehicle-models';
 import { FormGrid, FormSection } from '../ui/FormSection';
 import type { FuelType, Vehicle, VehicleClass } from '../../../shared/contracts/vehicle';
 import { FUEL_TYPES, PREVIOUS_NCB, VEHICLE_CLASSES } from '../../../shared/contracts/vehicle';
@@ -173,7 +182,7 @@ export function vehicleToInput(d: VehicleDraft): Record<string, unknown> {
             : {}),
         }
       : {}),
-    ...(has(NEEDS.newIndia, c) ? newIndiaToInput(d, c) : {}),
+    ...(has(NEEDS.newIndia, c) ? newIndiaToInput(d, c) : newIndiaNamesToInput(d)),
     ...quoteDetailsToInput(d.quote),
   };
 }
@@ -187,14 +196,20 @@ function quoteDetailsToInput(q: VehicleQuoteDraft): Record<string, unknown> {
   return Object.keys(given).length > 0 ? { quoteDetails: given } : {};
 }
 
+type TextKey = 'make' | 'model' | 'variant' | 'colour' | 'engineNumber' | 'chassisNumber';
+const draftText = (d: VehicleDraft, key: TextKey) =>
+  d[key].trim() ? { [key]: d[key].trim() } : {};
+
+/** A commercial vehicle's make, model and variant from New India's list, those filled in. */
+function newIndiaNamesToInput(d: VehicleDraft): Record<string, unknown> {
+  return { ...draftText(d, 'make'), ...draftText(d, 'model'), ...draftText(d, 'variant') };
+}
+
 /** New India's details, those filled in (all optional: only New India's forms use them). */
 function newIndiaToInput(d: VehicleDraft, c: VehicleClass): Record<string, unknown> {
-  const text = (key: 'make' | 'model' | 'variant' | 'colour' | 'engineNumber' | 'chassisNumber') =>
-    d[key].trim() ? { [key]: d[key].trim() } : {};
+  const text = (key: TextKey) => draftText(d, key);
   return {
-    ...text('make'),
-    ...text('model'),
-    ...text('variant'),
+    ...newIndiaNamesToInput(d),
     ...text('colour'),
     ...text('engineNumber'),
     ...text('chassisNumber'),
@@ -450,10 +465,128 @@ export function VehicleFields(props: {
 
 const FUEL_LABELS: Record<FuelType, string> = { ...NIA_FUEL, 'mild-hybrid': 'Mild hybrid' };
 
-/** For New India's Private Car and Two Wheeler forms; optional for the other insurers. */
-/** Whether New India's further details apply to this vehicle (and New India is offered). */
-export function asksNewIndiaDetails(v: VehicleDraft): boolean {
-  return has(NEEDS.newIndia, v.vehicleClass) && !isInsurerPaused('new-india');
+/**
+ * Whether the For New India section shows (New India is offered): its Private Car and Two Wheeler
+ * forms' details, or for other classes the make, model and variant from its commercial list.
+ */
+export function asksNewIndiaDetails(_v: VehicleDraft): boolean {
+  return !isInsurerPaused('new-india');
+}
+
+const TYPE_IT = '\u0000type';
+
+/**
+ * A dropdown of New India's names, with "Not in the list" to type one instead (and a typed name
+ * not in the list opens as typed). With nothing to choose from it is a text box.
+ */
+function PickOrType(props: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onPick: (value: string) => void;
+  maxLength?: number;
+  hint?: string;
+}): React.JSX.Element {
+  const listed = props.options.some((o) => o.value === props.value);
+  const [typing, setTyping] = useState(props.value !== '' && !listed);
+  const choices = props.options.length > 0;
+  if (!choices || typing)
+    return (
+      <label>
+        {props.label}
+        <span className="pick-or-type">
+          <input
+            value={props.value}
+            onChange={(e) => props.onPick(e.target.value)}
+            maxLength={props.maxLength ?? 80}
+            spellCheck={false}
+            {...(props.hint ? { placeholder: props.hint } : {})}
+          />
+          {choices && (
+            <button
+              type="button"
+              className="ghost btn-sm"
+              onClick={() => {
+                setTyping(false);
+                if (!listed) props.onPick('');
+              }}
+            >
+              Choose from list
+            </button>
+          )}
+        </span>
+      </label>
+    );
+  return (
+    <label>
+      {props.label}
+      <select
+        value={listed ? props.value : ''}
+        onChange={(e) =>
+          e.target.value === TYPE_IT ? setTyping(true) : props.onPick(e.target.value)
+        }
+      >
+        <option value="">Select</option>
+        {props.options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+        <option value={TYPE_IT}>Not in the list: type it</option>
+      </select>
+    </label>
+  );
+}
+
+const asOptions = (names: readonly string[]) => names.map((n) => ({ value: n, label: n }));
+const MAKE_HINT: Record<NiaModelList, string> = {
+  'private-car': 'for example MARUTI SUZUKI',
+  'two-wheeler': 'for example BAJAJ',
+  commercial: 'for example TATA MOTORS',
+};
+
+/**
+ * The make, model and variant, chosen from New India's list for the vehicle's class (a model with
+ * one variant gets it chosen too).
+ */
+function NiaNames(props: {
+  value: VehicleDraft;
+  onChange: (patch: Partial<VehicleDraft>) => void;
+}): React.JSX.Element {
+  const v = props.value;
+  const set = props.onChange;
+  const list = niaModelList(v.vehicleClass);
+  return (
+    <>
+      <PickOrType
+        key={`make:${list}`}
+        label="Make"
+        value={v.make}
+        options={asOptions(niaMakes(list))}
+        onPick={(make) => set({ make, model: '', variant: '' })}
+        maxLength={60}
+        hint={MAKE_HINT[list]}
+      />
+      <PickOrType
+        key={`model:${list}/${v.make}`}
+        label="Model"
+        value={v.model}
+        options={asOptions(niaModels(list, v.make))}
+        onPick={(model) => {
+          const variants = niaVariants(list, v.make, model);
+          set({ model, variant: variants.length === 1 ? variants[0]! : '' });
+        }}
+      />
+      <PickOrType
+        key={`variant:${list}/${v.make}/${v.model}`}
+        label="Variant"
+        value={v.variant}
+        options={asOptions(niaVariants(list, v.make, v.model))}
+        onPick={(variant) => set({ variant })}
+        maxLength={120}
+      />
+    </>
+  );
 }
 
 export function NewIndiaFields(props: {
@@ -463,31 +596,35 @@ export function NewIndiaFields(props: {
   const v = props.value;
   const set = props.onChange;
   const car = v.vehicleClass === 'private-car';
-  const box = (
-    key: 'make' | 'model' | 'variant' | 'engineNumber' | 'chassisNumber',
-    label: string,
-    hint?: string,
-  ) => (
+  if (!has(NEEDS.newIndia, v.vehicleClass))
+    return (
+      <FormSection
+        title="For New India"
+        description="Choose the make, model and variant from New India's commercial vehicle list. New India's commercial vehicle quote is not automated yet; they are kept with the vehicle."
+      >
+        <FormGrid columns={3}>
+          <NiaNames value={v} onChange={set} />
+        </FormGrid>
+      </FormSection>
+    );
+  const box = (key: 'engineNumber' | 'chassisNumber', label: string) => (
     <label>
       {label}
       <input
         value={v[key]}
         onChange={(e) => set({ [key]: e.target.value })}
-        maxLength={key === 'engineNumber' || key === 'chassisNumber' ? 30 : 80}
+        maxLength={30}
         spellCheck={false}
-        {...(hint ? { placeholder: hint } : {})}
       />
     </label>
   );
   return (
     <FormSection
       title="For New India"
-      description={`New India's ${car ? 'Private Car' : 'Two Wheeler'} form also asks for these. Write the make, model and variant as New India lists them.`}
+      description={`New India's ${car ? 'Private Car' : 'Two Wheeler'} form also asks for these. Choose the make, model and variant from New India's list, or type one that is not there.`}
     >
       <FormGrid columns={3}>
-        {box('make', 'Make', 'for example MARUTI')}
-        {box('model', 'Model')}
-        {box('variant', 'Variant')}
+        <NiaNames value={v} onChange={set} />
         <label>
           Year of manufacture
           <input

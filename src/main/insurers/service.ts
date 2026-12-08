@@ -2,7 +2,12 @@
 // FQF_INSURER_PORTALS=0 (decision of 5 November 2026, for the first release: it was off unless
 // FQF_INSURER_PORTALS=1 while the automations were being built). Switched off, list() reports it
 // disabled and every other call is refused, so nothing is stored or opened.
-import { findPortal, INSURER_PORTALS, usesSavedLogin } from '../../shared/insurers/portals';
+import {
+  findPortal,
+  INSURER_PORTALS,
+  otpSignInIdValue,
+  usesSavedLogin,
+} from '../../shared/insurers/portals';
 import { isInsurerPaused } from '../../shared/insurers/availability';
 import type { InsurerPortalList, SaveLoginRequest } from '../../shared/ipc/contract';
 import { AppException } from '../ipc/dispatcher';
@@ -67,6 +72,7 @@ export function createInsurerService(deps: {
             id: portal.id,
             displayName: portal.displayName,
             loginMethod: portal.loginMethod,
+            otpSignInId: portal.otpSignInId ?? null,
             automation: portal.automation,
             barrier: portal.barrier,
             advisorNote: portal.advisorNote,
@@ -88,10 +94,21 @@ export function createInsurerService(deps: {
       const portal = findPortal(request.id);
       // Only portals the app fills keep sign-in details: nothing is stored that is never used.
       if (!portal || !usesSavedLogin(portal)) throw new AppException('VALIDATION_FAILED');
+      // A password sign-in keeps both; an OTP sign-in its ID only: the 10-digit mobile number (Go
+      // Digit) or the email address (Tata AIG).
+      const otpId = portal.loginMethod === 'otp' ? portal.otpSignInId : undefined;
+      const username = otpId ? otpSignInIdValue(otpId, request.username) : request.username;
+      if (
+        username === null ||
+        (portal.loginMethod === 'otp'
+          ? otpId === undefined || request.password !== undefined
+          : !request.password)
+      )
+        throw new AppException('VALIDATION_FAILED');
       try {
         await deps.credentials.save(portal.id, {
-          username: request.username,
-          password: request.password,
+          username,
+          password: otpId ? '' : request.password!,
         });
       } catch (err) {
         rethrow(err);

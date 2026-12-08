@@ -156,6 +156,20 @@ module.exports = {
     `<a id="health" href="/quote" target="_blank">Health Policy Premium Calculator</a>`,
   ),
 
+  // Tata AIG eConnect V2 (read-only inspection, 8 December 2026): Angular, user type pills, the
+  // Producer's Username box (an email address) and Submit; the Employee form's boxes have no id.
+  '/ipdsv2/login/': page(
+    'TAGIC Product',
+    `<form name="f" novalidate>
+      <ul class="nav nav-pills"><li class="nav-item"><a class="nav-link active">Producer</a></li>
+        <li class="nav-item"><a class="nav-link">Employee</a></li><li class="nav-item"><a class="nav-link">Other Role</a></li></ul>
+      <label class="head-sm required-field">Username</label>
+      <input type="text" name="username" id="user-name" required autocomplete="off" class="form-control text-transform-none" placeholder="Username" maxlength="80">
+      <input type="email" name="username" style="display:none">
+      <button type="submit" class="btn primary-btn theme-lg-btn active">Submit</button>
+    </form>${MODEL_FROM_INPUT}`,
+  ),
+
   // Refusals.
   '/ambiguous': page(
     'two user fields',

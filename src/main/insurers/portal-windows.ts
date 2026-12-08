@@ -42,6 +42,7 @@ import {
   findPortal,
   INSURER_PORTALS,
   mayFillLogin,
+  isSignInPage,
   mayNavigate,
   secureUpgrade,
   type InsurerPortal,
@@ -65,6 +66,11 @@ const WORLD_ID = 1801;
 const AGENT_SOURCE = insurerLoginAgent.toString();
 /** How long the agent waits for a single-page app to draw its form. */
 const FORM_WAIT_MS = 15_000;
+/**
+ * Where the user ID is asked alone first (Royal Sundaram): how long the agent waits, after filling
+ * it, for the password box the advisor's Sign In brings.
+ */
+const NEXT_STEP_WAIT_MS = 5 * 60_000;
 /** How often running sessions are checked against the 12-hour limit. */
 const EXPIRY_CHECK_MS = 60_000;
 /** How soon after a cookie or page change the session is kept (changes come in bursts). */
@@ -192,7 +198,7 @@ export function createPortalWindows(deps: {
     pagesOf: (id) => host.pagesOf(id),
     signedIn: (id, url) => {
       const portal = findPortal(id);
-      return !!portal && mayNavigate(portal, url, true) && !mayFillLogin(portal, url);
+      return !!portal && mayNavigate(portal, url, true) && !isSignInPage(portal, url);
     },
     logger: deps.logger,
     ...(deps.onSessionsRunning ? { onRunning: deps.onSessionsRunning } : {}),
@@ -468,24 +474,49 @@ export function createPortalWindows(deps: {
       expectedOrigin: portal.loginOrigin,
       selectors: {
         username: form.username,
-        password: form.password,
+        ...(form.password ? { password: form.password } : {}),
         ...(form.captcha ? { captcha: form.captcha } : {}),
       },
       username: login.username,
       password: login.password,
       waitMs: FORM_WAIT_MS,
+      ...(form.usernameFirst ? { usernameFirst: true, nextStepWaitMs: NEXT_STEP_WAIT_MS } : {}),
     };
-    let result: FillResult;
+    let result: FillResult | 'gone';
     try {
       if (win.isDestroyed()) return;
-      result = (await win.webContents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
-        { code: `(${AGENT_SOURCE})(${JSON.stringify(command)})` },
-      ])) as FillResult;
+      // Bounded here too: a page that reloads while the agent waits takes the agent with it, and
+      // its answer may never come; the next load fills again.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const gone = new Promise<'gone'>((resolve) => {
+        timer = setTimeout(
+          () => resolve('gone'),
+          FORM_WAIT_MS + (command.nextStepWaitMs ?? 0) + 15_000,
+        );
+      });
+      result = await Promise.race([
+        win.webContents.executeJavaScriptInIsolatedWorld(WORLD_ID, [
+          { code: `(${AGENT_SOURCE})(${JSON.stringify(command)})` },
+        ]) as Promise<FillResult>,
+        gone,
+      ]).finally(() => clearTimeout(timer));
     } catch {
       record(portal, 'agent-failed');
       return;
     }
-    record(portal, fillOutcomeOf(result));
+    if (result === 'gone') return;
+    const outcome = fillOutcomeOf(result);
+    // An OTP sign-in's later pages (the OTP, the Partner app code) have no ID box, or keep it
+    // locked with the ID sent (1 December 2026: Go Digit, after Send OTP; Tata AIG locks its
+    // Username box too): nothing to fill there, and nothing wrong with the form.
+    if (
+      portal.loginMethod === 'otp' &&
+      (outcome === 'form-not-found' ||
+        outcome === 'field-not-found' ||
+        outcome === 'field-wrong-type')
+    )
+      return;
+    record(portal, outcome);
   }
 
   return {
@@ -526,7 +557,7 @@ export function createPortalWindows(deps: {
             !!page &&
             !page.isDestroyed() &&
             !!portal &&
-            mayFillLogin(portal, page.webContents.getURL())
+            isSignInPage(portal, page.webContents.getURL())
           );
         })(),
         lastSessionEnd: lastEnd.get(id) ?? null,

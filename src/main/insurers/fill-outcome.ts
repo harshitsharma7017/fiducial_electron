@@ -11,6 +11,7 @@ const FIELD_PROBLEM: Partial<Record<FieldState, FillOutcome>> = {
 export function fillOutcomeOf(result: FillResult): FillOutcome {
   if (!result.ok) return result.reason === 'wrong-origin' ? 'left-login-page' : 'form-not-found';
   for (const state of [result.username, result.password]) {
+    if (state === undefined) continue;
     const problem = FIELD_PROBLEM[state];
     if (problem) return problem;
   }

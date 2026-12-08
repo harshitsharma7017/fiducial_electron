@@ -37,6 +37,7 @@ import { niaPaRunSchema } from '../insurers/nia-pa';
 import { niaFireRunSchema } from '../insurers/nia-fire';
 import { nivaRunSchema } from '../insurers/niva-health';
 import { iciciMotorRunSchema } from '../insurers/icici';
+import { digitMotorRunSchema } from '../insurers/digit';
 import {
   ICICI_API_MODES,
   iciciApiHealthRunSchema,
@@ -61,6 +62,7 @@ import {
   LOGIN_AUTOMATION,
   LOGIN_BARRIERS,
   LOGIN_METHODS,
+  OTP_SIGN_IN_IDS,
 } from '../insurers/portals';
 import { IPC_CHANNELS, type IpcChannel } from './channels';
 import { IMPORT_KINDS } from '../import/import-kinds';
@@ -87,6 +89,8 @@ export const insurerPortalViewSchema = z
     id: insurerIdSchema,
     displayName: shortText(80),
     loginMethod: z.enum(LOGIN_METHODS),
+    /** An OTP sign-in the app fills: what its saved ID is (a mobile number or an email address). */
+    otpSignInId: z.enum(OTP_SIGN_IN_IDS).nullable(),
     automation: z.enum(LOGIN_AUTOMATION),
     barrier: z.enum(LOGIN_BARRIERS),
     advisorNote: z.string().max(240),
@@ -140,7 +144,8 @@ export const saveLoginRequestSchema = z
   .object({
     id: insurerIdSchema,
     username: singleLine(120),
-    password: singleLine(256),
+    /** Left out for an OTP sign-in, whose ID (a mobile number or an email address) is saved alone. */
+    password: singleLine(256).optional(),
   })
   .strict();
 
@@ -427,6 +432,16 @@ export const quoteRunRequestSchema = z.discriminatedUnion('product', [
       vehicleId: entityIdSchema,
       insurerId: insurerIdSchema,
       run: iciciMotorRunSchema,
+    })
+    .strict(),
+  // Go Digit's motor quick quote (Digit Plus), for a saved vehicle: its registration number
+  // (Digit fills the vehicle in from it) and the owner's pincode.
+  z
+    .object({
+      product: z.literal('digit-motor'),
+      vehicleId: entityIdSchema,
+      insurerId: insurerIdSchema,
+      run: digitMotorRunSchema,
     })
     .strict(),
   // ICICI Lombard by its partner API (no portal): a saved vehicle's motor premium.

@@ -110,7 +110,7 @@ export const vehicleSchema = z.strictObject({
   // against New India's lists by their visible text.
   make: singleLineText(60).optional(),
   model: singleLineText(80).optional(),
-  variant: singleLineText(80).optional(),
+  variant: singleLineText(120).optional(),
   manufactureYear: z.int().min(1950).max(2100).optional(),
   fuelType: z.enum(FUEL_TYPES).optional(),
   /** Private cars: as New India lists it (for example "Hatch-Back"). */

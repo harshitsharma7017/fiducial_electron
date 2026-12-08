@@ -1,7 +1,7 @@
 // Compare quotes for a vehicle (requests of 26 November 2026: "multiple quotes should also be for
 // vehicle clients"; "in vehicle, same like health, only the plan should be asked, not any other
-// details"): United India, New India, HDFC ERGO (PIE) and ICICI Lombard (NYSA, and its partner API
-// once set up) at once, or one alone, as for a health client (ComparePanel.tsx). What the motor
+// details"): United India, New India, HDFC ERGO (PIE), ICICI Lombard (NYSA, and its partner API
+// once set up) and Go Digit (Digit Plus) at once, or one alone, as for a health client (ComparePanel.tsx). What the motor
 // forms ask on top of the vehicle (registration number, RTO city, previous policy, the owner) comes
 // from the vehicle's Additional details (its quote details), read again when Run is pressed: this
 // page asks only which insurers, and each one's plan. Each insurer's form is filled and kept; Stop
@@ -67,6 +67,8 @@ export function VehicleComparePanel(props: {
     (vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler') &&
     vehicle.condition === 'new';
   const hdfcProduct = hdfcProductFor(vehicle.vehicleClass);
+  const digitFits =
+    vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler';
   const has = (v: string) => v.trim() !== '';
 
   /** Each insurer's request from the vehicle and its saved quote details, or what it lacks. */
@@ -172,6 +174,24 @@ export function VehicleComparePanel(props: {
           },
         };
       }
+      case 'go-digit': {
+        // Digit fills a registered vehicle in from its number; a new vehicle's form is handed over.
+        if (renewal) {
+          need(has(d.registrationNumber), 'the registration number');
+          need(has(d.rtoCity), 'the RTO city');
+          need(d.previousEnd !== '', "the previous policy's end date");
+        }
+        if (missing.length > 0) return { ok: false, missing: withWhere(missing) };
+        return {
+          ok: true,
+          request: {
+            product: 'digit-motor',
+            vehicleId,
+            insurerId,
+            run: renewal ? { registrationNumber: d.registrationNumber } : {},
+          },
+        };
+      }
       default:
         return { ok: false, missing: ['an insurer the app quotes vehicles with'] };
     }
@@ -205,6 +225,21 @@ export function VehicleComparePanel(props: {
       name: 'ICICI Lombard',
       products: iciciProducts,
       blocked: null,
+    },
+    {
+      id: 'go-digit',
+      name: 'Go Digit',
+      products: [
+        [
+          'digit-motor',
+          renewal
+            ? 'Motor (Digit Plus)'
+            : 'Motor (Digit Plus): Brand new vehicle chosen, you fill it there',
+        ],
+      ],
+      blocked: digitFits
+        ? null
+        : "Go Digit's motor quote is automated for private cars and two-wheelers only.",
     },
   ];
   // A paused insurer is not offered (shared/insurers/availability.ts).

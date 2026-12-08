@@ -34,6 +34,7 @@ import { ActionMenu, type MenuEntry } from '../ui/Menu';
 import { PageHeader, SkeletonCards } from '../ui/PageHeader';
 import { toast } from '../ui/toast';
 import type { FillOutcome } from '../../../shared/insurers/fill-outcomes';
+import { otpSignInIdValue } from '../../../shared/insurers/portals';
 import { SESSION_HOURS } from '../../../shared/insurers/session';
 import type { InsurerPortalList, InsurerPortalView } from '../../../shared/ipc/contract';
 import { Modal } from '../ui/Modal';
@@ -83,7 +84,21 @@ function usesLogin(portal: InsurerPortalView): boolean {
   return portal.automation === 'autofill' || portal.automation === 'shortcut';
 }
 
+/** An OTP sign-in's saved ID, as the advisor reads it. */
+const OTP_ID_TEXT = { mobile: 'mobile number', email: 'email address' } as const;
+
+/**
+ * What the saved sign-in is: an OTP sign-in keeps its ID alone (Go Digit the mobile number, Tata
+ * AIG the email address).
+ */
+function savedWhat(portal: InsurerPortalView | undefined): string {
+  if (portal?.loginMethod === 'otp') return OTP_ID_TEXT[portal.otpSignInId ?? 'mobile'];
+  return 'user ID and password';
+}
+
 function automationText(portal: InsurerPortalView): string {
+  if (portal.automation === 'autofill' && portal.loginMethod === 'otp')
+    return `Fills your ${savedWhat(portal)}; you ask for the OTP`;
   if (portal.automation === 'autofill') return 'Fills your user ID and password';
   if (portal.automation === 'shortcut') return 'Click Username, then press the fill shortcut';
   if (portal.automation === 'later') return 'OTP sign-in, by hand for now';
@@ -283,7 +298,7 @@ export function InsurerPortals(): React.JSX.Element | null {
       <ConfirmDialog
         open={forgetPortal !== undefined}
         title="Forget this sign-in?"
-        message={`The saved user ID and password for ${forgetPortal?.displayName ?? 'this insurer'} will be deleted from this computer. You can save them again at any time.`}
+        message={`The saved ${savedWhat(forgetPortal)} for ${forgetPortal?.displayName ?? 'this insurer'} will be deleted from this computer. You can save them again at any time.`}
         confirmLabel="Forget sign-in"
         onConfirm={() => {
           const id = forgetting;
@@ -414,8 +429,11 @@ function InsurerCard(props: {
         <div className="portal-card-notes">
           {needsLogin && (
             <p>
-              Save the user ID and password once: the app then fills them into {portal.displayName}
-              &rsquo;s sign-in page.
+              {portal.loginMethod === 'otp'
+                ? `Save your registered ${savedWhat(portal)} once: the app then fills it into `
+                : 'Save the user ID and password once: the app then fills them into '}
+              {portal.displayName}&rsquo;s sign-in page
+              {portal.loginMethod === 'otp' ? '; you ask for the OTP and type it.' : '.'}
             </p>
           )}
           {portal.windowOpen && portal.signInPending && (
@@ -526,7 +544,7 @@ function InsurerCard(props: {
               disabled={props.anyBusy || !portal.loginSaved}
               title={
                 portal.loginSaved
-                  ? 'Delete the saved user ID and password from this computer (asked first)'
+                  ? `Delete the saved ${savedWhat(portal)} from this computer (asked first)`
                   : 'No sign-in saved to forget'
               }
               onClick={props.onForget}
@@ -559,12 +577,23 @@ function LoginForm(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // An OTP sign-in saves its ID alone (a mobile number or an email address): no password, and
+  // never an OTP.
+  const otpId = props.portal.loginMethod === 'otp' ? (props.portal.otpSignInId ?? 'mobile') : null;
+  const otp = otpId !== null;
+  const otpValue = otpId ? otpSignInIdValue(otpId, username) : null;
+  const ready = otp ? otpValue !== null : !!username.trim() && !!password;
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     const result = await window.fqf.insurers
-      .saveLogin({ id: props.portal.id, username: username.trim(), password })
+      .saveLogin(
+        otp
+          ? { id: props.portal.id, username: otpValue ?? '' }
+          : { id: props.portal.id, username: username.trim(), password },
+      )
       .catch(() => null);
     setBusy(false);
     if (result?.ok) {
@@ -577,35 +606,52 @@ function LoginForm(props: {
 
   return (
     <form className="login-form" onSubmit={(event) => void submit(event)}>
+      {otp && (
+        <p className="muted">
+          {props.portal.displayName} signs in with an OTP. Save your registered{' '}
+          {savedWhat(props.portal)}: the app fills it in, and you ask for the OTP and type it
+          yourself.
+        </p>
+      )}
       <label>
-        User ID
+        {otpId === 'mobile'
+          ? 'Registered mobile number'
+          : otpId === 'email'
+            ? 'Registered email address'
+            : 'User ID'}
         <input
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           autoComplete="off"
           spellCheck={false}
-          maxLength={120}
+          maxLength={otpId === 'mobile' ? 14 : 120}
+          {...(otpId === 'mobile'
+            ? { inputMode: 'numeric' as const, placeholder: '10 digits' }
+            : {})}
+          {...(otpId === 'email' ? { type: 'email', inputMode: 'email' as const } : {})}
           required
         />
       </label>
-      <label>
-        Password
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          maxLength={256}
-          required
-        />
-      </label>
+      {!otp && (
+        <label>
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            maxLength={256}
+            required
+          />
+        </label>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       <div className="insurer-actions">
-        <button type="submit" disabled={busy || !username.trim() || !password}>
+        <button type="submit" disabled={busy || !ready}>
           {busy ? 'Saving…' : 'Save'}
         </button>
         <button

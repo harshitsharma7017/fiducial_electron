@@ -1201,6 +1201,8 @@ is "Travel insurance quotes compared". HDFC's and ICICI's own travel drawers sta
 
 ## Paused insurers: New India, Star Health, Tata AIG (26 November 2026)
 
+(New India came back on 1 December 2026, Tata AIG on 8 December 2026: see the sections below.)
+
 Taken out of the product "such that they can be brought back any time": one list, `PAUSED_INSURERS` in
 `src/shared/insurers/availability.ts`. A paused insurer is not listed on Insurer portals, its products are left out of
 every quote drawer and "Quote with" menu (health, travel, vehicles), of Compare quotes (health and vehicle) and of a
@@ -1238,3 +1240,36 @@ India, keep their single form.)
 Saved clients, vehicles, travellers and PDFs are not touched. The log records only how many of each
 were reset (`quote.reset`). Code: `resetAll` in `src/main/quotes/service.ts`, `closePopups` in
 `src/main/insurers/portal-host.ts`, the button in `src/renderer/src/shell/AppShell.tsx`.
+
+## Go Digit: sign-in and the motor quick quote (1 December 2026)
+
+**Sign-in.** Digit Plus (plus.godigit.com) signs in at accounts.godigit.com with a mobile number and an OTP (or a code from the Digit Partner app); there is no password. Save sign-in keeps the advisor's registered mobile number only (encrypted, like the other sign-ins). The app fills it into the "Mob No." box (`#phone`); the advisor presses Send OTP and types the OTP. The app never presses Send OTP or Login and never sees an OTP. After sign-in Digit Plus shows Cloudflare's "Verify your browser" check, drawn in a frame from challenges.cloudflare.com: that frame (only) is allowed, and the advisor ticks it.
+
+**Motor quote** (`src/main/quotes/run-digit-motor.ts`, from the recording go-digit-2026-12-01T11-44-49-600Z). Vehicles → Motor quote → Get Go Digit premium, or Go Digit in Compare quotes:
+
+1. The tab loads `https://plus.godigit.com/#/motor-new` (a fresh form each time).
+2. Select Product Type: Four Wheeler for a private car, Two Wheeler for a two-wheeler; Comprehensive, or Third Party when the vehicle's cover is liability only.
+3. Vehicle with Registration, owner Individual, Bharat series No, the Registration Number, then Search: Digit fills the brand and variant in itself.
+4. City (the city part of the RTO city saved in the vehicle's Additional details) and, if given, the owner's pincode, each chosen from Digit's list.
+5. Previous Policy Expiry Date, claim in the last year, and the NCB, where Digit shows them.
+6. Get Quote; Digit's "Please verify Vehicle Registration Number, Vehicle Brand And Vehicle Variant. Do you want to proceed?" is answered Yes; Get Quote again if Digit still asks.
+7. The Final Premium is read (with the IDV Digit applied). Nothing past it is pressed: below the premium Digit asks for the proposal, KYC and payment.
+
+Needed on the vehicle: the registration number, the RTO city and the previous policy's end date (Additional details). A brand new vehicle gets Brand new vehicle chosen and its form handed over (that form was not recorded); a Bharat series number and commercial vehicles are refused. A step Digit does not take hands the form over: finish it on Digit Plus, then press Stop & make PDF. Checked against a local copy of the page: `npm run test:nia -- digit`.
+
+## Royal Sundaram and Tata AIG: sign-in (8 December 2026)
+
+Both sign-in pages and their own login scripts were inspected read-only on 8 December 2026: nothing pressed, no real ID typed. The real agent then filled a made-up ID into each live page, with nothing pressed and no sign-in request sent.
+
+**Royal Sundaram** (iLounge, `https://ilounge.royalsundaram.in/iPolicyMotor/login`; new in the app). The page asks for the Username alone (`#uName`) with Sign In. Royal Sundaram then decides, per user, what comes next on the same page: the Password box (`#pWord`), with a CAPTCHA drawn on a canvas (`#captcha`) when it asks for one, or an OTP sent by email (`#otp`, Validate OTP). Save sign-in keeps the user ID and password. The app fills the user ID. The advisor presses Sign In. The app then waits on the page (up to 5 minutes) for the Password box and fills the password, but only if the user ID in the page is still the saved one, and puts the cursor in the CAPTCHA box. It stops waiting as soon as the page leaves the sign-in page (an OTP user signing in). The advisor types any CAPTCHA or OTP and presses Sign In. The registry marks this with `form.usernameFirst`. Royal Sundaram's other `royalsundaram.in` addresses are allowed; its payment frame (Razorpay) is not.
+
+**Tata AIG** (eConnect V2, `https://sellonline.tataaig.com/ipdsv2/login/#/login`; brought back from the paused list). The advisor chooses the user type: Producer, Employee or Other Role. A Producer types the Username (`#user-name`) and presses Submit, then types the OTP Tata AIG sends into six boxes. **The page accepts the Producer Username only as an email address** (its own check, `validateEmail`), so Save sign-in keeps the producer's registered email address, not a mobile number. The app fills it; the advisor presses Submit and types the OTP. After three failed attempts Tata AIG adds a Google reCAPTCHA, in a frame from www.google.com (allowed in frames only). Tata AIG's other `tataaig.com` addresses are allowed.
+
+An OTP portal's saved ID is now either kind: `otpSignInId` in the registry is `mobile` (Go Digit) or `email` (Tata AIG), and the save form and the service check it.
+
+Checked:
+- registry, service and IPC unit tests;
+- the agent in Electron on local copies of both forms: `node test/insurer-login-e2e/run.mjs` (22 of 22) and `node test/insurer-login-e2e/run.mjs stepped` (Royal Sundaram's two steps, 6 of 6);
+- the save dialogs in the renderer (11 of 11).
+
+Not checked yet: a real sign-in with Fiducial's details.
