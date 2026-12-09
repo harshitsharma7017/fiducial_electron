@@ -185,6 +185,7 @@ function memoryCredentials(): InsurerCredentials & { calls: string[] } {
 function service(enabled: boolean, credentials = memoryCredentials()) {
   const records: LogRecord[] = [];
   const opened: string[] = [];
+  const external: string[] = [];
   const insurers = createInsurerService({
     enabled,
     credentials,
@@ -210,8 +211,12 @@ function service(enabled: boolean, credentials = memoryCredentials()) {
       pagesOf: () => [],
     },
     logger: createLogger([(r) => records.push(r)]),
+    openExternal: (url) => {
+      external.push(url);
+      return Promise.resolve();
+    },
   });
-  return { insurers, credentials, records, opened };
+  return { insurers, credentials, records, opened, external };
 }
 
 describe('the insurer service', () => {
@@ -323,13 +328,21 @@ describe('the insurer service', () => {
     expect(credentials.calls).toEqual(['save:tata-aig', 'save:go-digit']);
   });
 
-  it("saves Royal Sundaram's user ID and password, as a password sign-in", async () => {
-    const { insurers, credentials } = service(true);
-    await insurers.saveLogin({ id: 'royal-sundaram', ...LOGIN });
-    expect(await credentials.read('royal-sundaram')).toEqual(LOGIN);
-    await expect(
-      insurers.saveLogin({ id: 'royal-sundaram', username: LOGIN.username }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  it("opens Royal Sundaram's own sign-in address in the normal browser, and saves no sign-in for it", async () => {
+    const { insurers, credentials, opened, external } = service(true);
+    await insurers.openPortal('royal-sundaram');
+    expect(external).toEqual(['https://ilounge.royalsundaram.in/iPolicyMotor/login']);
+    expect(opened).toEqual([]);
+    const view = (await insurers.list()).portals.find((p) => p.id === 'royal-sundaram');
+    expect(view).toMatchObject({ openInBrowser: true, automation: 'manual' });
+    await expect(insurers.saveLogin({ id: 'royal-sundaram', ...LOGIN })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(await credentials.read('royal-sundaram')).toBeNull();
+    // Every other portal still opens in the app.
+    await insurers.openPortal('new-india');
+    expect(opened).toEqual(['new-india']);
+    expect(external).toHaveLength(1);
   });
 
   it('reports an unavailable vault without failing the list', async () => {

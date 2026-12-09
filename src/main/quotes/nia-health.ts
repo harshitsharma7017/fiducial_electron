@@ -13,7 +13,12 @@
 // What differs is in FORMS below. What the client record cannot answer (threshold limits of
 // top-ups, plans, zones, smoking, earning member, the terms box) is left to the advisor and listed.
 import { ageOn, type ClientInput, type ClientMember } from '../../shared/contracts/client';
-import { type NiaHealthPolicy, NIA_HEALTH_POLICY_NAMES } from '../../shared/insurers/nia-health';
+import {
+  type NiaHealthPolicy,
+  type NiaHealthRun,
+  NIA_HEALTH_POLICY_NAMES,
+  NIA_TOP_UP_THRESHOLDS,
+} from '../../shared/insurers/nia-health';
 import type { PageOp } from './page-ops';
 import type { PlanStep } from './uiic-health';
 
@@ -54,6 +59,24 @@ interface NiaHealthForm {
   genderRadios?: boolean;
   /** New India asks, before it opens the form, whether anyone has a listed condition. */
   askedOnOpen?: boolean;
+  /**
+   * Basic Information asks the cover type as tiles (INDIVIDUAL / FLOATER) and shows nothing until
+   * one is chosen (recording of 9 December 2026): the tile is clicked by the client's cover type.
+   */
+  coverTiles?: boolean;
+  /** The proposer's own sum insured box, where it is not #propSumInsured (Yuva Bharat). */
+  proposerSum?: string;
+  /** TOP-UP Mediclaim's threshold limit: in Basic Information (floater) or the proposer's row. */
+  threshold?: { floater: string; proposer: string };
+  /** Yuva Bharat's plan, zone, payment frequency and the proposer's health details. */
+  yuva?: boolean;
+  /**
+   * New India Mediclaim (recording new-india-2026-12-09T07-36-47-230Z): the policy period as tiles
+   * ("1 Year", "2 Years", "3 Years"; the radios behind them are hidden), the zone as tiles in Basic
+   * Information (ZONE1, ZONE2), the plan as tiles in each member's row (BASIC, UPLIFT) and "Do you
+   * have a previous NIA Health Policy?" (Yes/No) above the sections.
+   */
+  mediclaim?: boolean;
   /** Always for the advisor, on this form. */
   byHand: string[];
 }
@@ -151,12 +174,8 @@ const FORMS: Record<NiaHealthPolicy, NiaHealthForm> = {
     parents: 'Add Parent',
     period: true,
     memberSum: { rupees: lakhs(1, 2, 3, 5, 8, 10, 12, 15) },
-    byHand: [
-      'whether the client has a previous health policy',
-      'zone (I: Maharashtra and Gujarat; II: rest of India)',
-      "each child's dependent type",
-      TERMS,
-    ],
+    mediclaim: true,
+    byHand: ["each child's dependent type", TERMS],
   },
   'premier-mediclaim': {
     heading: 'New India Premier Mediclaim Policy (Cashless facility available) Insurance',
@@ -170,7 +189,12 @@ const FORMS: Record<NiaHealthPolicy, NiaHealthForm> = {
     spouse: 'Add Spouse',
     children: 'Add Child',
     childDependentType: (i) => `#dependentType${i}`,
-    byHand: ['cover type, threshold limit and sum insured', TERMS],
+    basic: { text: 'FLOATER' },
+    coverTiles: true,
+    floaterSum: { selector: '#propSumInsured', tile: true, rupees: lakhs(5, 10, 15) },
+    memberSum: { rupees: lakhs(5, 10, 15) },
+    threshold: { floater: '#thresholdLimit', proposer: '#propThresholdLimit' },
+    byHand: [TERMS],
   },
   'universal-health': {
     heading: 'Universal Health Insurance Scheme (APL)(Cashless facility available) Insurance',
@@ -185,17 +209,16 @@ const FORMS: Record<NiaHealthPolicy, NiaHealthForm> = {
     children: 'Add Child',
     period: true,
     basic: { text: 'FLOATER' },
+    coverTiles: true,
     floaterSum: {
       selector: '#propSumInsuredFloater',
       tile: true,
       rupees: lakhs(5, 10, 15, 25, 50, 75, 100),
     },
-    byHand: [
-      'zone and plan type (Base, Gold or Platinum), premium payment frequency',
-      'blood pressure, diabetes (HbA1c) and hospitalisation answers',
-      'maternity cover',
-      TERMS,
-    ],
+    memberSum: { rupees: lakhs(5, 10, 15, 25, 50, 75, 100) },
+    proposerSum: '#proposerSumInsured',
+    yuva: true,
+    byHand: ['maternity cover', TERMS],
   },
 };
 
@@ -232,8 +255,9 @@ const rupeesText = (r: number) => `₹${r.toLocaleString('en-IN')}`;
  */
 export function planNiaHealthQuote(
   client: ClientInput,
-  options: { policy: NiaHealthPolicy; goodHealth: boolean; today: Date },
+  options: { policy: NiaHealthPolicy; goodHealth: boolean; today: Date; run?: NiaHealthRun },
 ): NiaHealthPlan {
+  const run = options.run ?? {};
   const form = FORMS[options.policy];
   const name = NIA_HEALTH_POLICY_NAMES[options.policy];
   const problems: string[] = [];
@@ -293,10 +317,46 @@ export function planNiaHealthQuote(
     steps.push({ label, op, ...more });
   const prefs = client.preferences;
 
+  // New India Mediclaim: whether the client holds a previous New India health policy.
+  if (form.mediclaim) {
+    if (run.previousNiaPolicy === undefined)
+      byHand.push('whether the client has a previous New India health policy');
+    else {
+      add(
+        'Previous New India health policy',
+        {
+          op: 'check',
+          selector: run.previousNiaPolicy
+            ? '#douhavePrevHealthPolicy0'
+            : '#douhavePrevHealthPolicy1',
+          checked: true,
+        },
+        { optional: true, ifMissed: 'whether the client has a previous New India health policy' },
+      );
+      if (run.previousNiaPolicy) byHand.push('the previous New India health policy details');
+    }
+  }
+
   // Policy Period: 1 year is New India's default.
   if (form.period && prefs && prefs.tenureYears > 1) {
     if (prefs.tenureYears > 3) byHand.push('policy period (New India offers 1, 2 or 3 years)');
-    else {
+    else if (form.mediclaim) {
+      add(
+        'Policy Period',
+        {
+          op: 'ensureShown',
+          shown: { text: '1 Year' },
+          open: { link: 'Policy Period' },
+          timeoutMs: 8000,
+        },
+        { optional: true },
+      );
+      add(
+        'Policy Period',
+        { op: 'clickText', text: `${prefs.tenureYears} Years`, timeoutMs: 5000 },
+        { optional: true, ifMissed: `policy period (${prefs.tenureYears} years)` },
+      );
+    } else {
       add(
         'Policy Period',
         {
@@ -311,6 +371,29 @@ export function planNiaHealthQuote(
         'Policy Period',
         { op: 'check', selector: `#policyPeriod${prefs.tenureYears}`, checked: true },
         { optional: true, ifMissed: `policy period (${prefs.tenureYears} years)` },
+      );
+    }
+  }
+
+  // Yuva Bharat: the premium payment frequency (tiles under Policy Period, recorded).
+  if (form.yuva) {
+    if (!run.paymentFrequency) byHand.push('premium payment frequency');
+    else {
+      const tile = run.paymentFrequency.replace('-', ' ').toUpperCase();
+      add(
+        'Payment frequency',
+        {
+          op: 'ensureShown',
+          shown: { text: 'YEARLY' },
+          open: { link: 'Policy Period' },
+          timeoutMs: 8000,
+        },
+        { optional: true },
+      );
+      add(
+        'Payment frequency',
+        { op: 'clickText', text: tile, timeoutMs: 5000 },
+        { optional: true, ifMissed: `premium payment frequency (${tile.toLowerCase()})` },
       );
     }
   }
@@ -353,12 +436,18 @@ export function planNiaHealthQuote(
       timeoutMs: 5000,
     });
   }
+  // TOP-UP Mediclaim: the threshold limit (the deductible), chosen for this quote.
+  const thresholdOk =
+    run.topUpThreshold !== undefined &&
+    (NIA_TOP_UP_THRESHOLDS as readonly number[]).includes(run.topUpThreshold);
   if (form.floaterSum) {
     const { selector, tile, rupees } = form.floaterSum;
     const wanted = prefs ? prefs.sumInsuredPaise / 100 : null;
     if (!prefs) byHand.push('cover type and sum insured (no quote details saved for the client)');
     else if (prefs.coverType !== 'floater') {
-      byHand.push('cover type (Individual) and the sum insured of each member');
+      // A form asking the cover type by tile has each member's sum insured filled below.
+      if (!form.coverTiles)
+        byHand.push('cover type (Individual) and the sum insured of each member');
     } else if (!rupees.includes(wanted!)) {
       byHand.push(
         `sum insured: New India offers ${rupees.map(rupeesText).join(', ')} on ${name}, not ${rupeesText(wanted!)}`,
@@ -376,12 +465,66 @@ export function planNiaHealthQuote(
           { optional: true, ifMissed: 'cover type (Floater) and sum insured' },
         );
       }
+      if (form.threshold && thresholdOk) {
+        add(
+          'Threshold limit',
+          { op: 'setField', selector: form.threshold.floater, value: String(run.topUpThreshold) },
+          { optional: true, ifMissed: `threshold limit (${rupeesText(run.topUpThreshold!)})` },
+        );
+      }
       add(
         'Sum insured',
         { op: 'setField', selector, value: String(wanted) },
         { optional: true, ifMissed: `sum insured (${rupeesText(wanted!)})` },
       );
     }
+  }
+  // Individual cover, where the form asks it by tile: the sums insured are then each member's.
+  if (form.coverTiles && prefs?.coverType === 'individual') {
+    add(
+      'Cover type: Individual',
+      { op: 'clickText', text: 'INDIVIDUAL', timeoutMs: 8000 },
+      { optional: true, ifMissed: 'cover type (Individual)' },
+    );
+  }
+  if (form.threshold && !thresholdOk) byHand.push('threshold limit');
+  // New India Mediclaim: the zone (tiles in Basic Information).
+  if (form.mediclaim) {
+    if (!run.zone) byHand.push('zone (Zone 1 or Zone 2, the rest of India)');
+    else {
+      add(
+        'Zone',
+        {
+          op: 'ensureShown',
+          shown: { text: `ZONE${run.zone}` },
+          open: { link: 'Basic Information' },
+          timeoutMs: 8000,
+        },
+        { optional: true },
+      );
+      add(
+        'Zone',
+        { op: 'clickText', text: `ZONE${run.zone}`, timeoutMs: 5000 },
+        { optional: true, ifMissed: `zone (Zone ${run.zone})` },
+      );
+    }
+  }
+  // Yuva Bharat: zone and plan type (tiles in Basic Information).
+  if (form.yuva) {
+    if (!run.zone) byHand.push('zone (Zone 1 or Zone 2)');
+    else
+      add(
+        'Zone',
+        { op: 'clickText', text: `ZONE-${run.zone}`, timeoutMs: 5000 },
+        { optional: true, ifMissed: `zone (Zone ${run.zone})` },
+      );
+    if (!run.yuvaPlan) byHand.push('plan type (Basic, Gold or Platinum)');
+    else
+      add(
+        'Plan type',
+        { op: 'clickText', text: run.yuvaPlan.toUpperCase(), timeoutMs: 5000 },
+        { optional: true, ifMissed: `plan type (${run.yuvaPlan})` },
+      );
   }
 
   // Member Information: the proposer, then each member in turn.
@@ -401,9 +544,12 @@ export function planNiaHealthQuote(
     memberSum && prefs && prefs.coverType === 'individual' ? prefs.sumInsuredPaise / 100 : null;
   if (memberSum) {
     if (sumWanted === null) {
-      byHand.push(
-        `sum insured of each member (${name} asks one per member; the client is not on individual cover)`,
-      );
+      // A form asking the cover type by tile takes a floater's one sum in Basic Information.
+      if (!(form.coverTiles && prefs?.coverType === 'floater')) {
+        byHand.push(
+          `sum insured of each member (${name} asks one per member; the client is not on individual cover)`,
+        );
+      }
     } else if (!memberSum.rupees.includes(sumWanted)) {
       byHand.push(
         `sum insured of each member: New India offers ${memberSum.rupees.map(rupeesText).join(', ')} on ${name}, not ${rupeesText(sumWanted)}`,
@@ -432,7 +578,7 @@ export function planNiaHealthQuote(
       who: 'Proposer',
       member: self,
       dob: '#proposerDob',
-      sum: '#propSumInsured',
+      sum: form.proposerSum ?? '#propSumInsured',
       diabetes: 'propSufferingDiabetes',
       hypertension: 'propSufferingHypertension',
       gender: (g) => `#gender${g}`,
@@ -501,7 +647,24 @@ export function planNiaHealthQuote(
       open: { button: row.button ?? 'Add Proposer' },
       timeoutMs: 10_000,
     });
-    add(`${who}: date of birth`, { op: 'typeDate', input: row.dob, date: member.dateOfBirth! });
+    // New India Mediclaim: the plan tile, in the proposer's row (recorded before the date). The
+    // other rows show their own tiles, which a click by text cannot tell apart: left for you.
+    if (form.mediclaim && row.who === 'Proposer') {
+      const plan = run.mediclaimPlan;
+      if (!plan) byHand.push('plan (Basic or Uplift) of each member');
+      else
+        add(
+          'Proposer: plan',
+          { op: 'clickText', text: plan.toUpperCase(), timeoutMs: 5000 },
+          { optional: true, ifMissed: `proposer's plan (${plan})` },
+        );
+    }
+    add(`${who}: date of birth`, {
+      op: 'typeDate',
+      input: row.dob,
+      date: member.dateOfBirth!,
+      ...(form.coverTiles || form.mediclaim ? { orPick: true } : {}),
+    });
     // New India works the age out (and may redraw the member) once the date is in.
     add(`${who}: date of birth`, { op: 'pause', ms: 800 });
     if (form.genderRadios && row.gender) {
@@ -527,12 +690,34 @@ export function planNiaHealthQuote(
         { optional: true, ifMissed: `${who.toLowerCase()}'s sum insured` },
       );
     }
+    if (form.threshold && thresholdOk && prefs?.coverType === 'individual') {
+      if (row.who === 'Proposer') {
+        add(
+          'Proposer: threshold limit',
+          {
+            op: 'setField',
+            selector: form.threshold.proposer,
+            value: String(run.topUpThreshold),
+          },
+          { optional: true, ifMissed: `proposer's threshold limit` },
+        );
+      } else if (!byHand.includes(OTHER_THRESHOLD)) byHand.push(OTHER_THRESHOLD);
+    }
+    if (form.yuva && row.who === 'Proposer') yuvaHealth(add, run, byHand);
     if (healthAnswers && row.diabetes && row.hypertension) {
       add(`${who}: diabetes`, { op: 'radio', name: row.diabetes, value: 'N' });
       add(`${who}: hypertension`, { op: 'radio', name: row.hypertension, value: 'N' });
     }
   }
   if (childrenToType) byHand.push('dependent type of each child aged 18 or over');
+  if (form.mediclaim && run.mediclaimPlan && rows.length > 1) {
+    byHand.push("the other members' plan (Basic or Uplift)");
+  }
+  if (form.yuva && rows.length > 1) {
+    byHand.push(
+      "the other members' blood pressure, HbA1c, height, weight and hospitalisation answers",
+    );
+  }
 
   if (form.single) {
     add(
@@ -562,4 +747,51 @@ export function planNiaHealthQuote(
   }
 
   return { ok: true, steps, byHand: [...byHand, ...form.byHand] };
+}
+
+const OTHER_THRESHOLD = "the other members' threshold limits";
+
+/**
+ * Yuva Bharat's questions of the proposer (recorded): Blood Pressure and Diabetic (lists, by New
+ * India's codes), Height and Weight (sliders with a box), and hospitalisation (Yes/No).
+ */
+function yuvaHealth(
+  add: (label: string, op: PageOp, more?: Partial<NiaHealthStep>) => void,
+  run: NiaHealthRun,
+  byHand: string[],
+): void {
+  const pick = (label: string, selector: string, value: string | undefined, what: string) => {
+    if (value === undefined) byHand.push(`proposer's ${what}`);
+    else
+      add(
+        `Proposer: ${label}`,
+        { op: 'setField', selector, value },
+        {
+          optional: true,
+          ifMissed: `proposer's ${what}`,
+        },
+      );
+  };
+  const BP = { low: 'LOW', normal: 'NORM', high: 'HIGH' } as const;
+  const HBA1C = { 'up-to-6.4': 'LS', 'above-6.4': 'RS' } as const;
+  pick(
+    'blood pressure',
+    '#propBloodPressure',
+    run.bloodPressure && BP[run.bloodPressure],
+    'blood pressure',
+  );
+  pick('diabetic', '#propDiabetic', run.hba1c && HBA1C[run.hba1c], 'HbA1c (Diabetic)');
+  pick('height', '#bmiX-height', run.heightCm?.toString(), 'height');
+  pick('weight', '#bmiX-weight', run.weightKg?.toString(), 'weight');
+  if (run.hospitalised === undefined) byHand.push("proposer's hospitalisation answer");
+  else
+    add(
+      'Proposer: hospitalised',
+      {
+        op: 'check',
+        selector: run.hospitalised ? '#propSufferingHospitalized0' : '#propSufferingHospitalized1',
+        checked: true,
+      },
+      { optional: true, ifMissed: "proposer's hospitalisation answer" },
+    );
 }

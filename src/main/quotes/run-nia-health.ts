@@ -9,7 +9,7 @@
 // Premium, Calculate Premium, Save & Continue or Continue.
 import type { PortalPage } from '../insurers/portal-host';
 import type { ClientInput } from '../../shared/contracts/client';
-import type { NiaHealthPolicy } from '../../shared/insurers/nia-health';
+import type { NiaHealthPolicy, NiaHealthRun } from '../../shared/insurers/nia-health';
 import { niaHealthForm, planNiaHealthQuote, type NiaHealthStep } from './nia-health';
 import { FORM_PATH, openNiaForm, pathOf, type NiaFormToOpen } from './run-nia-motor';
 import { exec, runPause, type QuoteRunResult, reportStep } from './run-uiic-health';
@@ -194,11 +194,14 @@ export async function runNiaHealthQuote(deps: {
   policy: NiaHealthPolicy;
   goodHealth: boolean;
   today: Date;
+  /** Yuva Bharat's and TOP-UP Mediclaim's choices for this quote. */
+  run?: NiaHealthRun;
 }): Promise<QuoteRunResult> {
   const plan = planNiaHealthQuote(deps.client, {
     policy: deps.policy,
     goodHealth: deps.goodHealth,
     today: deps.today,
+    run: deps.run,
   });
   const form = niaHealthForm(deps.policy);
   if (!plan.ok) {

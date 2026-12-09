@@ -25,6 +25,7 @@ import {
   iciciElevateFromChoices,
   iciciHealthFromChoices,
   nivaRunFromChoices,
+  niaHealthRunFromChoices,
   type ClientQuoteChoices,
 } from '../../../shared/contracts/client-quote';
 import type { ClientSummary } from '../../../shared/contracts/client';
@@ -40,9 +41,10 @@ import {
   type IciciHealthProduct,
 } from '../../../shared/insurers/icici-api';
 import {
-  NIA_HEALTH_POLICIES,
+  NIA_HEALTH_OFFERED,
   NIA_HEALTH_POLICY_NAMES,
   type NiaHealthPolicy,
+  type NiaHealthRun,
 } from '../../../shared/insurers/nia-health';
 import {
   NIVA_HEALTH_PLAN_NAMES,
@@ -79,7 +81,7 @@ function productsOf(insurer: CompareInsurer, iciciApi = false): [string, string]
         ['mst', 'MST (Medisure Super Top-up)'],
       ];
     case 'new-india':
-      return NIA_HEALTH_POLICIES.map((p) => [p, NIA_HEALTH_POLICY_NAMES[p]]);
+      return NIA_HEALTH_OFFERED.map((p) => [p, NIA_HEALTH_POLICY_NAMES[p]]);
     case 'icici-lombard':
       // Elevate on NYSA's health site; by the partner API too, once it is set up.
       return [
@@ -132,6 +134,7 @@ function buildRun(
           product: 'nia-health',
           policy: product as NiaHealthPolicy,
           goodHealthConfirmed: choices?.['new-india']?.goodHealth ?? false,
+          ...niaHealthNia(product as NiaHealthPolicy, choices),
         },
       };
     case 'niva-bupa': {
@@ -839,4 +842,13 @@ export function ComparePanel(props: {
       blocked={client.memberCount === 0 ? 'Add members to this client first.' : null}
     />
   );
+}
+
+/** New India health's saved choices for the policy, as the request's `nia` (none: left out). */
+function niaHealthNia(
+  policy: NiaHealthPolicy,
+  choices: ClientQuoteChoices | undefined,
+): { nia?: NiaHealthRun } {
+  const nia = niaHealthRunFromChoices(policy, choices);
+  return nia ? { nia } : {};
 }

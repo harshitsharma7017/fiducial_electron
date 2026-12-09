@@ -32,6 +32,7 @@ export const LOG_EVENTS = [
   'insurer.login-fill',
   'insurer.login-saved',
   'insurer.login-forgotten',
+  'insurer.opened-in-browser',
   'insurer.session-ended',
   'insurer.session-restored',
   'insurer.session-kept-alive',

@@ -4,16 +4,21 @@
 // Individual, Bharat series No, Registration Number → Search (Digit fills the vehicle in itself) →
 // City, Pincode → Get Quote → "Please verify Vehicle Registration Number, Vehicle Brand And
 // Vehicle Variant. Do you want to proceed?" Yes → Previous Policy Expiry Date, NCB → Get Quote →
-// "Final Premium ₹ 2251.20". Shared by the request contract and the screens; what is filled is in
-// src/main/quotes/run-digit-motor.ts.
+// "Final Premium ₹ 2251.20". A new vehicle (recording go-digit-2026-12-09T06-19-24-557Z): Brand
+// new vehicle → RTO Code (optional), Vehicle Brand (make and model in one list), Fuel Type,
+// Vehicle Variant, Chassis Number, Engine Number, City, Pincode. Shared by the request contract and
+// the screens; what is filled is in src/main/quotes/run-digit-motor.ts.
 import { z } from 'zod';
-import type { Vehicle } from '../contracts/vehicle';
+import type { FuelType, Vehicle } from '../contracts/vehicle';
 import { iciciRegistrationNumber } from './icici';
 
 /** One Go Digit motor run's choices, besides the saved vehicle (not kept by the app). */
 export const digitMotorRunSchema = z
   .object({
-    /** Needed for a registered vehicle (Digit fills the vehicle in from it); not for a new one. */
+    /**
+     * A registered vehicle's number (Digit fills the vehicle in from it); the one saved in the
+     * vehicle's Additional details if absent.
+     */
     registrationNumber: iciciRegistrationNumber.optional(),
     /** The owner's pincode (Digit's Pincode box; optional there). */
     pincode: z
@@ -51,3 +56,23 @@ export function digitCity(rtoCity: string | undefined): string | null {
   const city = rtoCity?.split(' - ')[0]?.trim();
   return city ? city : null;
 }
+
+/** The number to search by: the run's, else the one saved with the vehicle. */
+export function digitRegistrationNumber(vehicle: Vehicle, run: DigitMotorRun): string | null {
+  return run.registrationNumber ?? vehicle.quoteDetails?.registrationNumber ?? null;
+}
+
+/** A new vehicle's RTO code, from a number saved for it ("MH12" of MH12AB1234); else null. */
+export function digitRtoCode(registrationNumber: string | null | undefined): string | null {
+  const m = /^([A-Z]{2})(\d{1,2})/.exec(registrationNumber ?? '');
+  return m ? `${m[1]}${m[2]!.padStart(2, '0')}` : null;
+}
+
+/** Digit's Fuel Type text for a saved fuel (its list holds only the brand's own fuels). */
+export const DIGIT_FUEL: Partial<Record<FuelType, string>> = {
+  petrol: 'Petrol',
+  diesel: 'Diesel',
+  cng: 'CNG',
+  lpg: 'LPG',
+  electric: 'Electric',
+};

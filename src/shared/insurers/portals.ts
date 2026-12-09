@@ -18,7 +18,9 @@
 //   and fill). The advisor clicks into the user ID box and presses the fill shortcut; the app then
 //   types the user ID, presses Tab and types the password, as a keyboard would, checking before
 //   each step that the box with the cursor is the right kind (keyboard-fill.ts). It never clicks.
-// - "manual": opens the portal; the advisor signs in by hand.
+// - "manual": opens the portal; the advisor signs in by hand. A portal whose site refuses the
+//   app's own browser opens in the advisor's normal browser instead (`openInBrowser`: Royal
+//   Sundaram, 9 December 2026); the app then neither fills nor reads anything there.
 // - "later": OTP sign-in (Star Health), not automated yet; the portal opens for manual sign-in.
 // User IDs and mobile numbers are never part of this file either: the advisor saves them.
 // User IDs and passwords are never part of this file: they live in the encrypted vault.
@@ -168,6 +170,11 @@ export const insurerPortalSchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullable(),
+    /**
+     * The site refuses the app's own browser (Royal Sundaram's firewall, 9 December 2026, while
+     * Chrome is let in): the portal opens in the advisor's normal browser. Sign-in by hand only.
+     */
+    openInBrowser: z.literal(true).optional(),
     /** Shown to the advisor next to the portal. */
     advisorNote: z.string().max(240),
   })
@@ -209,6 +216,10 @@ export const insurerPortalSchema = z
     (p) =>
       (p.otpSignInId !== undefined) === (p.loginMethod === 'otp' && p.automation === 'autofill'),
     'an OTP sign-in the app fills says what its saved ID is (and only that one)',
+  )
+  .refine(
+    (p) => !p.openInBrowser || p.automation === 'manual',
+    'a portal opened in the normal browser is signed in by hand (the app cannot fill it there)',
   )
   .refine(
     (p) => !p.form?.usernameFirst || p.form.password !== undefined,
@@ -396,9 +407,11 @@ const PORTALS: readonly InsurerPortal[] = [
     // sign-in page and its own login script (8 December 2026): the page asks for the Username
     // alone (#uName) with Sign In; Royal Sundaram then decides, per user, what follows on the same
     // page: the Password box (#pWord), with a CAPTCHA drawn on a canvas (#captcha) when it asks
-    // for one, or an OTP it sends by email (#otp, Validate OTP). The app fills the user ID, and
-    // the password once its box appears; the advisor presses Sign In both times, and types any
-    // CAPTCHA or OTP.
+    // for one, or an OTP it sends by email (#otp, Validate OTP). Its firewall (Akamai) refuses the
+    // app's own browser and lets Chrome in (9 December 2026): it opens in the advisor's normal
+    // browser and is signed in by hand. Filling it in the app's window (the user ID, then the
+    // password after Sign In: form.usernameFirst with #uName, #pWord, #captcha) can come back if
+    // Royal Sundaram allows the app.
     id: 'royal-sundaram',
     displayName: 'Royal Sundaram',
     startUrl: 'https://ilounge.royalsundaram.in/iPolicyMotor/login',
@@ -409,18 +422,12 @@ const PORTALS: readonly InsurerPortal[] = [
     allowedDomains: ['royalsundaram.in'],
     subframeOrigins: [],
     loginMethod: 'password',
-    automation: 'autofill',
+    automation: 'manual',
+    openInBrowser: true,
     barrier: 'canvas-captcha',
-    form: {
-      username: '#uName',
-      password: '#pWord',
-      captcha: '#captcha',
-      usernameFirst: true,
-      pages: [{ path: '/iPolicyMotor/login' }],
-    },
     inspectedOn: '2026-12-08',
     advisorNote:
-      'Press Sign In: the app then fills your password. Type the CAPTCHA if one is shown (or the OTP Royal Sundaram emails), then press Sign In.',
+      "Opens in your normal browser (Royal Sundaram's site refuses the app's own). Sign in there; the app does not fill or read it.",
   },
   {
     id: 'star-health',

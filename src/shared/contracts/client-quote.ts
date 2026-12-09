@@ -9,6 +9,11 @@ import { singleLineText } from './common';
 import { NIVA_HEALTH_PLANS, type NivaHealthPlan, type NivaRun } from '../insurers/niva-health';
 import { NIA_PA_EXCESS, NIA_PA_SUMS, type NiaPaForm, type NiaPaRun } from '../insurers/nia-pa';
 import {
+  niaHealthRunSchema,
+  type NiaHealthPolicy,
+  type NiaHealthRun,
+} from '../insurers/nia-health';
+import {
   HDFC_CITIES,
   HDFC_RETAIL_PRODUCTS,
   type HdfcMstRun,
@@ -62,6 +67,13 @@ export const clientQuoteChoicesSchema = z.strictObject({
     .strictObject({
       /** The health forms' questions: no diabetes, hypertension, chronic illness… */
       goodHealth: z.boolean().optional(),
+      /**
+       * What New India Mediclaim and Yuva Bharat ask beyond the client record (request of
+       * 9 December 2026: "all the additional details should be saved in client for both health
+       * quotes of New India"): plans, zone, previous policy, payment frequency, the proposer's
+       * height, weight, blood pressure, HbA1c and hospitalisation.
+       */
+      health: niaHealthRunSchema.optional(),
       // Personal accident (Sukshma, Janata: sum insured, status, years; Janata: excess).
       paSumInsured: z.enum(NIA_PA_SUMS).optional(),
       paStatus: z.enum(['earning', 'non-earning', 'minor']).optional(),
@@ -142,6 +154,9 @@ export const QUOTE_DEFAULTS = {
   paStatus: 'earning',
   paTerm: 1,
   paExcess: '0',
+  niaPaymentFrequency: 'yearly',
+  niaMediclaimPlan: 'basic',
+  niaPreviousPolicy: false,
   mstCover: 'family-floater',
   mstYears: 1,
   hdfcCover: 'individual',
@@ -178,6 +193,43 @@ export function nivaRunFromChoices(
       ...(c.previousPolicyEndDate ? { previousPolicyEndDate: c.previousPolicyEndDate } : {}),
     },
   };
+}
+
+/**
+ * New India health: the saved choices the policy's form asks (the others are left out). A choice
+ * never saved takes the panel's old default (yearly, Basic, no previous policy); the proposer's
+ * health answers and the zone are never assumed: left for the advisor.
+ */
+export function niaHealthRunFromChoices(
+  policy: NiaHealthPolicy,
+  choices: ClientQuoteChoices | undefined,
+): NiaHealthRun | undefined {
+  const h = choices?.['new-india']?.health ?? {};
+  const run: NiaHealthRun =
+    policy === 'mediclaim'
+      ? {
+          mediclaimPlan: h.mediclaimPlan ?? QUOTE_DEFAULTS.niaMediclaimPlan,
+          zone: h.zone,
+          previousNiaPolicy: h.previousNiaPolicy ?? QUOTE_DEFAULTS.niaPreviousPolicy,
+        }
+      : policy === 'yuva-bharat'
+        ? {
+            yuvaPlan: h.yuvaPlan,
+            zone: h.zone,
+            paymentFrequency: h.paymentFrequency ?? QUOTE_DEFAULTS.niaPaymentFrequency,
+            heightCm: h.heightCm,
+            weightKg: h.weightKg,
+            bloodPressure: h.bloodPressure,
+            hba1c: h.hba1c,
+            hospitalised: h.hospitalised,
+          }
+        : policy === 'top-up-mediclaim'
+          ? { topUpThreshold: h.topUpThreshold }
+          : {};
+  const set = Object.fromEntries(
+    Object.entries(run).filter(([, v]) => v !== undefined),
+  ) as NiaHealthRun;
+  return Object.keys(set).length > 0 ? set : undefined;
 }
 
 export function niaPaFromChoices(

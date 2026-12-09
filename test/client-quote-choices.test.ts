@@ -8,12 +8,14 @@ import {
   hdfcMstFromChoices,
   hdfcRetailFromChoices,
   iciciHealthFromChoices,
+  niaHealthRunFromChoices,
   niaPaFromChoices,
   nivaRunFromChoices,
   type ClientQuoteChoices,
 } from '../src/shared/contracts/client-quote';
 import { nivaRunSchema } from '../src/shared/insurers/niva-health';
 import { niaPaRunSchema } from '../src/shared/insurers/nia-pa';
+import { niaHealthRunSchema } from '../src/shared/insurers/nia-health';
 import { hdfcMstRunSchema, hdfcRetailRunSchema } from '../src/shared/insurers/hdfc';
 import { iciciApiHealthRunSchema } from '../src/shared/insurers/icici-api';
 
@@ -134,6 +136,52 @@ describe("a client's quote choices", () => {
     expect(booster.ok && iciciApiHealthRunSchema.parse(booster.value)).toMatchObject({
       deductible: 300000,
       preExistingDisease: true,
+    });
+  });
+
+  it("build New India health's choices (Mediclaim, Yuva Bharat) from the saved ones (9 December 2026)", () => {
+    const quoteChoices: ClientQuoteChoices = {
+      'new-india': {
+        goodHealth: true,
+        health: {
+          zone: '2',
+          yuvaPlan: 'basic',
+          heightCm: 160,
+          weightKg: 80,
+          bloodPressure: 'low',
+          hba1c: 'up-to-6.4',
+          hospitalised: false,
+        },
+      },
+    };
+    expect(clientInputSchema.parse({ ...BASE, quoteChoices }).quoteChoices).toEqual(quoteChoices);
+    expect(
+      clientInputSchema.safeParse({
+        ...BASE,
+        quoteChoices: { 'new-india': { health: { heightCm: 5 } } },
+      }).success,
+    ).toBe(false);
+    const yuva = niaHealthRunFromChoices('yuva-bharat', quoteChoices);
+    expect(yuva).toEqual({
+      yuvaPlan: 'basic',
+      zone: '2',
+      paymentFrequency: 'yearly',
+      heightCm: 160,
+      weightKg: 80,
+      bloodPressure: 'low',
+      hba1c: 'up-to-6.4',
+      hospitalised: false,
+    });
+    expect(niaHealthRunSchema.safeParse(yuva).success).toBe(true);
+    // Only what Mediclaim asks; Basic and no previous policy when never saved.
+    expect(niaHealthRunFromChoices('mediclaim', quoteChoices)).toEqual({
+      mediclaimPlan: 'basic',
+      zone: '2',
+      previousNiaPolicy: false,
+    });
+    // Nothing saved: the health answers and the zone are never assumed.
+    expect(niaHealthRunFromChoices('yuva-bharat', undefined)).toEqual({
+      paymentFrequency: 'yearly',
     });
   });
 });

@@ -119,6 +119,9 @@ export const GUESSED_READING: PageOp = {
     'Net Premium Payable',
     'Gross Premium',
     'Net Premium',
+    // New India's quote forms, once Save & Calculate Premium is pressed (screenshot of 9 December
+    // 2026): a Premium Details box, "Estimated Premium (Excluding GST) ₹13,877.00".
+    'Estimated Premium',
   ],
   timeoutMs: 2000,
 };

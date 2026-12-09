@@ -10,6 +10,18 @@
 //
 // Rural, Marine and Property clients are quoted with New India only: their pages are paused with
 // it (NEW_INDIA_PAGES) and come back with it.
+//
+// Removed pages (request of 9 December 2026: "remove property, rural and marine clients"): hidden
+// from the navigation, the Overview and the page list, whatever New India's state. Nothing is
+// deleted: the saved clients, their automation and tests stay. To bring a page back, take its id
+// out of REMOVED_PAGES.
+//
+// Removed products (request of 9 December 2026: "for New India Assurance all motor quotes; in
+// health only New India Mediclaim and Yuva Bharat; remove all others"): New India's Personal
+// Accident (on a health client) and overseas travel (on a traveller) are hidden from the quote
+// lists, and their runs refused; their automation and tests stay. New India's health policies
+// offered are NIA_HEALTH_OFFERED (shared/insurers/nia-health.ts). To bring a product back, take
+// its key out of REMOVED_PRODUCTS.
 import { INSURER_PORTALS } from './portals';
 
 export const PAUSED_INSURERS: readonly string[] = ['star-health'];
@@ -34,6 +46,17 @@ export function isInsurerNamePaused(name: string): boolean {
 /** The client pages quoted with New India only: paused with it. */
 export const NEW_INDIA_PAGES = ['rural', 'marine', 'properties'] as const;
 
+/** Client pages taken out of the app (kept, with their records, to bring back any time). */
+export const REMOVED_PAGES: readonly string[] = ['rural', 'marine', 'properties'];
+
 export function isPagePaused(page: string): boolean {
+  if (REMOVED_PAGES.includes(page)) return true;
   return (NEW_INDIA_PAGES as readonly string[]).includes(page) && isInsurerPaused('new-india');
+}
+
+/** Quote products taken out of the app (kept, with their automation, to bring back any time). */
+export const REMOVED_PRODUCTS: readonly string[] = ['nia-pa', 'nia-travel'];
+
+export function isProductRemoved(product: string): boolean {
+  return REMOVED_PRODUCTS.includes(product);
 }

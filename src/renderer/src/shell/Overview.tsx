@@ -81,7 +81,9 @@ async function loadData(): Promise<Data> {
       number | null
     >,
     readyClients: clients?.ok ? clients.data.clients.filter((c) => c.hasPreferences).length : 0,
+    // A removed or paused page's records are not listed (their page is not shown).
     recent: kinds
+      .filter((kind) => !isPagePaused(kind))
       .flatMap((kind) =>
         (lists[kind] ?? []).map((r) => ({ kind, name: r.name, updatedAt: r.updatedAt })),
       )
@@ -152,11 +154,11 @@ export function Overview(props: {
   }, [active, automation]);
 
   const counts = data?.counts;
-  const known = counts
-    ? (['clients', 'travellers', 'properties', 'rural', 'marine'] as const)
-        .map((k) => counts[k])
-        .filter((n): n is number => n !== null)
-    : [];
+  // Only the client lists the app shows (a removed or paused page is not counted).
+  const kinds = (['clients', 'travellers', 'properties', 'rural', 'marine'] as const).filter(
+    (k) => !isPagePaused(k),
+  );
+  const known = counts ? kinds.map((k) => counts[k]).filter((n): n is number => n !== null) : [];
   const total = counts ? known.reduce((a, b) => a + b, 0) : undefined;
   const portals = data?.portals?.enabled ? data.portals.portals : [];
   const signedIn = portals.filter((p) => p.sessionEndsAt).length;
@@ -198,9 +200,11 @@ export function Overview(props: {
               label="Total saved clients"
               value={total}
               note={
-                counts && known.length < 5
+                counts && known.length < kinds.length
                   ? 'Some lists could not be loaded'
-                  : 'Health, travel, property, rural and marine'
+                  : kinds
+                      .map((k) => KINDS[k].label.replace(/ clients$/, '').toLowerCase())
+                      .join(', ')
               }
             />
             <KpiCard

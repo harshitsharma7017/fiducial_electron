@@ -10,7 +10,7 @@
 // npm run test:nia -- icici (ICICI Lombard's NYSA motor quote), npm run test:nia -- bajaj (Bajaj
 // Allianz's Personal Accident quote), npm run test:nia -- nysa (ICICI Lombard's NYSA health site:
 // Elevate, International Travel, Student Medical Travel), npm run test:nia -- digit (Go Digit's
-// Digit Plus motor quick quote)
+// Digit Plus motor quick quote), npm run test:nia -- tata (Tata AIG's motor pages)
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -56,6 +56,7 @@ const harness =
     bajaj: 'bajaj-harness.cjs',
     nysa: 'nysa-harness.cjs',
     tabs: 'tabs-harness.cjs',
+    tata: 'tata-harness.cjs',
   }[process.argv[2]] ?? 'harness.cjs';
 const child = spawn(electron, [join(HERE, harness)], { env, stdio: 'inherit' });
 child.on('exit', (code) => process.exit(code ?? 1));

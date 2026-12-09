@@ -44,6 +44,8 @@ export function createInsurerService(deps: {
   windows: Pick<PortalWindows, 'open' | 'state' | 'signOut' | 'pagesOf'>;
   recorder?: FormRecorder;
   logger: Logger;
+  /** Opens an address in the advisor's normal browser (a portal whose site refuses the app's). */
+  openExternal: (url: string) => Promise<void>;
 }): InsurerService {
   const requireEnabled = (): void => {
     if (!deps.enabled) throw new AppException('UNSUPPORTED_FLOW');
@@ -73,6 +75,7 @@ export function createInsurerService(deps: {
             displayName: portal.displayName,
             loginMethod: portal.loginMethod,
             otpSignInId: portal.otpSignInId ?? null,
+            openInBrowser: portal.openInBrowser === true,
             automation: portal.automation,
             barrier: portal.barrier,
             advisorNote: portal.advisorNote,
@@ -132,7 +135,14 @@ export function createInsurerService(deps: {
 
     openPortal: async (id) => {
       requireEnabled();
-      if (!findPortal(id)) throw new AppException('VALIDATION_FAILED');
+      const portal = findPortal(id);
+      if (!portal) throw new AppException('VALIDATION_FAILED');
+      // Only the registry's own sign-in address, never one from the renderer.
+      if (portal.openInBrowser) {
+        await deps.openExternal(portal.startUrl);
+        deps.logger.info('insurer.opened-in-browser', { insurer: portal.id });
+        return;
+      }
       await deps.windows.open(id);
     },
 

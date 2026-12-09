@@ -49,9 +49,16 @@ import {
 import { RELATIONSHIPS, type Relationship } from '../../../shared/contracts/customer';
 import type { ClientListResponse, QuoteRunResultView } from '../../../shared/ipc/contract';
 import {
-  NIA_HEALTH_POLICIES,
+  NIA_BLOOD_PRESSURE_NAMES,
+  NIA_HBA1C_NAMES,
+  NIA_HEALTH_OFFERED,
   NIA_HEALTH_POLICY_NAMES,
+  NIA_MEDICLAIM_PLAN_NAMES,
+  NIA_PAYMENT_FREQUENCY_NAMES,
+  NIA_ZONE_NAMES,
+  NIA_YUVA_PLAN_NAMES,
   type NiaHealthPolicy,
+  type NiaHealthRun,
 } from '../../../shared/insurers/nia-health';
 import {
   NIA_PA_FORM_NAMES,
@@ -80,6 +87,7 @@ import {
 import {
   hdfcMstFromChoices,
   niaPaFromChoices,
+  niaHealthRunFromChoices,
   nivaRunFromChoices,
   QUOTE_CHOICE_INSURER_NAMES,
   QUOTE_CHOICE_INSURERS,
@@ -1280,9 +1288,28 @@ function NivaHealthPanel(props: { clientId: string }): React.JSX.Element {
   );
 }
 
-/** New India's health forms: the policy is chosen here, the declaration is the client's details. */
+/** What New India health will use from the saved choices, for the panel's note. */
+function niaHealthLines(run: NiaHealthRun | undefined): string[] {
+  if (!run) return [];
+  const yesNo = (b: boolean) => (b ? 'Yes' : 'No');
+  return [
+    run.mediclaimPlan && `plan ${NIA_MEDICLAIM_PLAN_NAMES[run.mediclaimPlan]}`,
+    run.yuvaPlan && `plan ${NIA_YUVA_PLAN_NAMES[run.yuvaPlan]}`,
+    run.zone ? NIA_ZONE_NAMES[run.zone] : 'zone not saved',
+    run.previousNiaPolicy !== undefined &&
+      `previous New India policy: ${yesNo(run.previousNiaPolicy)}`,
+    run.paymentFrequency && `${NIA_PAYMENT_FREQUENCY_NAMES[run.paymentFrequency]} payment`,
+    run.heightCm && `${run.heightCm} cm`,
+    run.weightKg && `${run.weightKg} kg`,
+    run.bloodPressure && `blood pressure ${NIA_BLOOD_PRESSURE_NAMES[run.bloodPressure]}`,
+    run.hba1c && NIA_HBA1C_NAMES[run.hba1c],
+    run.hospitalised !== undefined && `hospitalised before: ${yesNo(run.hospitalised)}`,
+  ].filter((l): l is string => typeof l === 'string');
+}
+
+/** New India's health forms: the policy is chosen here; the rest is the client's details. */
 function NiaHealthPanel(props: { clientId: string }): React.JSX.Element {
-  const [policy, setPolicy] = useState<NiaHealthPolicy>('arogya-sanjeevani');
+  const [policy, setPolicy] = useState<NiaHealthPolicy>('mediclaim');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<QuoteRunResultView | { error: string } | null>(null);
   const saved = useSavedChoices(props.clientId);
@@ -1295,12 +1322,14 @@ function NiaHealthPanel(props: { clientId: string }): React.JSX.Element {
       setResult(read);
       return;
     }
+    const nia = niaHealthRunFromChoices(policy, read.choices);
     const r = await runQuote({
       clientId: props.clientId,
       insurerId: 'new-india',
       product: 'nia-health',
       policy,
       goodHealthConfirmed: read.choices?.['new-india']?.goodHealth ?? false,
+      ...(nia ? { nia } : {}),
     }).catch(() => null);
     setBusy(false);
     setResult(r?.ok ? r.data : { error: r ? r.error.message : 'The quote could not be started.' });
@@ -1316,7 +1345,7 @@ function NiaHealthPanel(props: { clientId: string }): React.JSX.Element {
       <label>
         Policy{' '}
         <select value={policy} onChange={(e) => setPolicy(e.target.value as NiaHealthPolicy)}>
-          {NIA_HEALTH_POLICIES.map((p) => (
+          {NIA_HEALTH_OFFERED.map((p) => (
             <option key={p} value={p}>
               {NIA_HEALTH_POLICY_NAMES[p]}
             </option>
@@ -1329,6 +1358,7 @@ function NiaHealthPanel(props: { clientId: string }): React.JSX.Element {
           saved?.['new-india']?.goodHealth
             ? 'no member has diabetes, hypertension or a chronic illness (confirmed)'
             : 'health questions not confirmed',
+          ...niaHealthLines(niaHealthRunFromChoices(policy, saved ?? undefined)),
         ]}
       />
       <div className="insurer-actions">

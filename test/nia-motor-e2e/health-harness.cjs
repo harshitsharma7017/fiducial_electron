@@ -6,9 +6,13 @@
 const http = require('node:http');
 const { app, BrowserWindow, session } = require('electron');
 const FIXTURES = require('./health-form.cjs');
-const { installNavigationPolicy, createLogger, runNiaHealthQuote, setSessionPolicy } = require(
-  process.env.FQF_LOGIN_E2E_BUNDLE,
-);
+const {
+  installNavigationPolicy,
+  createLogger,
+  exec,
+  runNiaHealthQuote,
+  setSessionPolicy,
+} = require(process.env.FQF_LOGIN_E2E_BUNDLE);
 
 app.on('window-all-closed', () => {});
 for (const event of ['unhandledRejection', 'uncaughtException']) {
@@ -70,17 +74,106 @@ const READ = `(() => {
     genders: [c('#gender1'), c('#spouseGender0'), c('#childGender10'), c('#childGender01')],
     sums: [v('#propSumInsured'), v('#spouseSumInsured'), v('#childSumInsured0'), v('#childSumInsured1')],
     toggles: window.__toggles, saved: window.__saved, continued: window.__continued,
+    picked: window.__picked ?? null,
+    propSum: v('#proposerSumInsured'), bp: v('#propBloodPressure'), diab: v('#propDiabetic'),
+    height: v('#bmiX-height'), weight: v('#bmiX-weight'), hosp: r('propSufferingHospitalized'),
+    threshold: v('#thresholdLimit'), ownThreshold: v('#propThresholdLimit'),
+    basicSum: document.querySelector('#floaterBox #propSumInsured')?.value ?? null,
+    ownSum: document.querySelector('#ownSum #propSumInsured')?.value ?? null,
+    terms: c('input[name="acceptTerms"]'),
+    previous: c('#douhavePrevHealthPolicy0') ? 'Y' : c('#douhavePrevHealthPolicy1') ? 'N' : null,
+    parentSum: v('#parentSumInsured0'),
   };
 })()`;
 
+const SELF_INDIVIDUAL = {
+  ...FAMILY,
+  members: [member('self', 25, '2001-05-01', 'male')],
+  preferences: { coverType: 'individual', sumInsuredPaise: 100_000_000, tenureYears: 1 },
+};
+const YUVA_RUN = {
+  yuvaPlan: 'basic',
+  zone: '1',
+  paymentFrequency: 'yearly',
+  heightCm: 177,
+  weightKg: 95,
+  bloodPressure: 'low',
+  hba1c: 'up-to-6.4',
+  hospitalised: false,
+};
+
 const CASES = [
+  {
+    name: 'Yuva Bharat from the dashboard, as recorded: Yearly, Individual, Zone 1, Basic, the proposer in full',
+    start: DASHBOARD,
+    client: SELF_INDIVIDUAL,
+    policy: 'yuva-bharat',
+    goodHealth: true,
+    run: YUVA_RUN,
+    outcome: 'handed-over',
+    expect: {
+      heading: 'Yuva Bharat Health policy (Cashless facility available) Insurance',
+      picked: { freq: 'YEARLY', cover: 'INDV', zone: '1', plan: 'BASIC' },
+      self: '01/05/2001',
+      propSum: 'string:1000000',
+      bp: 'string:LOW',
+      diab: 'string:LS',
+      height: '177',
+      weight: '95',
+      hosp: 'N',
+      saved: false,
+      continued: false,
+    },
+    toDo: ['maternity cover', "New India's terms"],
+    premiumBox: '13877.00',
+  },
+  {
+    name: 'TOP-UP Mediclaim, floater: FLOATER tile, threshold 8 lakh and sum insured in Basic Information',
+    start: DASHBOARD,
+    client: {
+      ...FAMILY,
+      members: [
+        member('self', 40, '1986-04-12', 'female'),
+        member('spouse', 42, '1984-02-01', 'male'),
+      ],
+      preferences: { coverType: 'floater', sumInsuredPaise: 50_000_000, tenureYears: 1 },
+    },
+    policy: 'top-up-mediclaim',
+    goodHealth: true,
+    run: { topUpThreshold: 800000 },
+    outcome: 'handed-over',
+    expect: {
+      picked: { cover: 'FLOAT' },
+      threshold: 'string:800000',
+      basicSum: 'string:500000',
+      self: '12/04/1986',
+      spouse: '01/02/1984',
+      saved: false,
+    },
+  },
+  {
+    name: "TOP-UP Mediclaim, individual: INDIVIDUAL tile, the proposer's threshold and sum insured",
+    start: DASHBOARD,
+    client: SELF_INDIVIDUAL,
+    policy: 'top-up-mediclaim',
+    goodHealth: true,
+    run: { topUpThreshold: 500000 },
+    outcome: 'handed-over',
+    expect: {
+      picked: { cover: 'INDV' },
+      ownThreshold: 'string:500000',
+      ownSum: 'string:1000000',
+      threshold: '',
+      saved: false,
+    },
+  },
   {
     name: 'Arogya Sanjeevani from the dashboard: pincode, floater sum insured, six members, health "No"',
     start: DASHBOARD,
     client: WITH_ELDERS,
     policy: 'arogya-sanjeevani',
     goodHealth: true,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: {
       pin: '560001',
       area: 'First Area',
@@ -102,7 +195,7 @@ const CASES = [
       saved: false,
       continued: false,
     },
-    toDo: ['premium payment frequency', "New India's terms", 'Press Save & Calculate Premium'],
+    toDo: ['premium payment frequency', "New India's terms"],
   },
   {
     name: 'Arogya Sanjeevani without the good health confirmation: answers left to the advisor',
@@ -110,7 +203,7 @@ const CASES = [
     client: FAMILY,
     policy: 'arogya-sanjeevani',
     goodHealth: false,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: {
       self: '12/04/1986',
       diabetes: [null, null, null, null, null, null],
@@ -124,7 +217,7 @@ const CASES = [
     client: FAMILY,
     policy: 'jan-arogya-bima',
     goodHealth: false,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: {
       heading: 'Jan Arogya Bima Policy (Cashless facility available) Insurance',
       self: '12/04/1986',
@@ -141,7 +234,7 @@ const CASES = [
     client: FAMILY,
     policy: 'premier-mediclaim',
     goodHealth: true,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: {
       heading: 'New India Premier Mediclaim Policy (Cashless facility available) Insurance',
       self: '12/04/1986',
@@ -166,7 +259,7 @@ const CASES = [
     client: FAMILY,
     policy: 'cancer-guard',
     goodHealth: false,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: { genders: [true, true, true, true], child0: '05/05/2016', saved: false },
     toDo: ['smoking and tobacco answers of each member'],
   },
@@ -179,14 +272,52 @@ const CASES = [
     },
     policy: 'mediclaim',
     goodHealth: false,
-    outcome: 'ready',
+    outcome: 'handed-over',
     expect: {
       period: '2',
       sums: ['string:200000', 'string:200000', 'string:200000', 'string:200000'],
       child1: '07/07/2019',
+      previous: null,
       saved: false,
     },
-    toDo: ["each child's dependent type"],
+    toDo: [
+      "each child's dependent type",
+      'whether the client has a previous New India health policy',
+      'zone (Zone 1 or Zone 2',
+      'plan (Basic or Uplift) of each member',
+    ],
+  },
+  {
+    name: 'New India Mediclaim from the dashboard, as recorded: no previous policy, Zone 2, Basic, self, spouse and parent at ₹5 lakh',
+    start: DASHBOARD,
+    client: {
+      ...FAMILY,
+      members: [
+        member('self', 25, '2001-02-06', 'male'),
+        member('spouse', 24, '2002-03-03', 'female'),
+        member('father', 55, '1971-01-01', 'male'),
+      ],
+      preferences: { coverType: 'individual', sumInsuredPaise: 50_000_000, tenureYears: 1 },
+    },
+    policy: 'mediclaim',
+    goodHealth: true,
+    run: { previousNiaPolicy: false, zone: '2', mediclaimPlan: 'basic' },
+    outcome: 'handed-over',
+    expect: {
+      heading: 'New India Mediclaim Policy (Cashless facility available) Insurance',
+      previous: 'N',
+      picked: { zone: '2', plan: 'BASIC' },
+      period: '1',
+      self: '06/02/2001',
+      spouse: '03/03/2002',
+      parent0: '01/01/1971',
+      sums: ['string:500000', 'string:500000', null, null],
+      parentSum: 'string:500000',
+      terms: null,
+      saved: false,
+      continued: false,
+    },
+    toDo: ["the other members' plan (Basic or Uplift)", "New India's terms"],
   },
   {
     name: 'a member New India’s form does not take stops with a clear reason (Mediclaim: no in-laws)',
@@ -199,6 +330,18 @@ const CASES = [
     expect: { self: '' },
   },
 ];
+
+// New India's Premium Details box, as on its page (the caption wraps over two lines there).
+const PREMIUM_BOX = `(() => {
+  const box = document.createElement('div');
+  box.innerHTML = '<div class="card"><div class="card-header"><h4>Premium Details</h4></div><div class="card-body">' +
+    '<div class="row"><div class="col">Quote no.:</div><div class="col">7000000000000001</div></div>' +
+    '<div class="row"><div class="col">Sum Insured:</div><div class="col">₹ 1,500,000.00</div></div>' +
+    '<div class="row"><div class="col">No. of Members:</div><div class="col">1</div></div>' +
+    '<div class="row"><div class="col">Estimated Premium (Excluding<br>GST)</div><div class="col"><b>₹</b>13,877.00</div></div>' +
+    '</div></div>';
+  document.body.appendChild(box);
+})()`;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 app.whenReady().then(async () => {
@@ -221,12 +364,25 @@ app.whenReady().then(async () => {
       policy: c.policy,
       goodHealth: c.goodHealth,
       today,
+      ...(c.run ? { run: c.run } : {}),
     });
     const state = await win.webContents
       .executeJavaScript(READ)
       .catch((e) => ({ error: e.message }));
-    win.destroy();
     const problems = [];
+    // Once the advisor presses Save & Calculate Premium, New India shows a Premium Details box
+    // (screenshot of 9 December 2026): Stop & make PDF reads the premium from it.
+    let premium = null;
+    if (c.premiumBox && result.handOver) {
+      await win.webContents.executeJavaScript(PREMIUM_BOX);
+      const read = await exec(win.webContents, result.handOver.read);
+      premium = read.ok
+        ? result.handOver.compose(read).premium?.amount
+        : `not read: ${read.detail}`;
+    }
+    if (c.premiumBox && premium !== c.premiumBox)
+      problems.push(`premium ${JSON.stringify(premium)} (expected ${c.premiumBox})`);
+    win.destroy();
     if (result.outcome !== c.outcome)
       problems.push(
         `outcome ${result.outcome} at ${result.step}: ${result.message} ${JSON.stringify(result.problems)}`,

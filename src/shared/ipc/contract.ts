@@ -27,7 +27,7 @@ import {
   travellerSummarySchema,
 } from '../contracts/traveller';
 import { FILL_OUTCOMES } from '../insurers/fill-outcomes';
-import { NIA_HEALTH_POLICIES } from '../insurers/nia-health';
+import { NIA_HEALTH_POLICIES, niaHealthRunSchema } from '../insurers/nia-health';
 import { niaTripSchema } from '../insurers/nia-travel';
 import { niaRuralRunSchema } from '../insurers/nia-rural';
 import { ruralClientSchema, ruralRecordSchema, ruralSummarySchema } from '../contracts/rural';
@@ -35,9 +35,11 @@ import { marineClientSchema, marineRecordSchema, marineSummarySchema } from '../
 import { niaShipmentSchema } from '../insurers/nia-marine';
 import { niaPaRunSchema } from '../insurers/nia-pa';
 import { niaFireRunSchema } from '../insurers/nia-fire';
+import { niaMotorRunSchema } from '../insurers/nia-motor';
 import { nivaRunSchema } from '../insurers/niva-health';
 import { iciciMotorRunSchema } from '../insurers/icici';
 import { digitMotorRunSchema } from '../insurers/digit';
+import { tataMotorRunSchema } from '../insurers/tata';
 import {
   ICICI_API_MODES,
   iciciApiHealthRunSchema,
@@ -91,6 +93,8 @@ export const insurerPortalViewSchema = z
     loginMethod: z.enum(LOGIN_METHODS),
     /** An OTP sign-in the app fills: what its saved ID is (a mobile number or an email address). */
     otpSignInId: z.enum(OTP_SIGN_IN_IDS).nullable(),
+    /** The portal opens in the advisor's normal browser (its site refuses the app's own). */
+    openInBrowser: z.boolean(),
     automation: z.enum(LOGIN_AUTOMATION),
     barrier: z.enum(LOGIN_BARRIERS),
     advisorNote: z.string().max(240),
@@ -384,7 +388,13 @@ const adjustSchema = z.boolean().optional();
 
 export const quoteRunRequestSchema = z.discriminatedUnion('product', [
   z
-    .object({ product: z.literal('motor'), vehicleId: entityIdSchema, insurerId: insurerIdSchema })
+    .object({
+      product: z.literal('motor'),
+      vehicleId: entityIdSchema,
+      insurerId: insurerIdSchema,
+      /** New India: which motor product to fill, and what it asks beyond the vehicle. */
+      nia: niaMotorRunSchema.optional(),
+    })
     .strict(),
   z
     .object({
@@ -412,6 +422,8 @@ export const quoteRunRequestSchema = z.discriminatedUnion('product', [
       policy: z.enum(NIA_HEALTH_POLICIES),
       /** The advisor confirms, for this quote, that no member has a listed condition. */
       goodHealthConfirmed: z.boolean(),
+      /** What Yuva Bharat and TOP-UP Mediclaim ask beyond the client (this quote only). */
+      nia: niaHealthRunSchema.optional(),
       adjust: adjustSchema,
     })
     .strict(),
@@ -442,6 +454,15 @@ export const quoteRunRequestSchema = z.discriminatedUnion('product', [
       vehicleId: entityIdSchema,
       insurerId: insurerIdSchema,
       run: digitMotorRunSchema,
+    })
+    .strict(),
+  // Tata AIG's motor products (its producer site), for a saved vehicle: which product.
+  z
+    .object({
+      product: z.literal('tata-motor'),
+      vehicleId: entityIdSchema,
+      insurerId: insurerIdSchema,
+      run: tataMotorRunSchema,
     })
     .strict(),
   // ICICI Lombard by its partner API (no portal): a saved vehicle's motor premium.

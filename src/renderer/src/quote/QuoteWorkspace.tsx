@@ -7,7 +7,7 @@
 import { ExternalLink, FileDown, MousePointerClick } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { InsurerAvatar } from '../insurers/branding';
-import { isInsurerNamePaused } from '../../../shared/insurers/availability';
+import { isInsurerNamePaused, isProductRemoved } from '../../../shared/insurers/availability';
 import { usePortalTabs } from '../insurers/PortalTabs';
 import { Modal } from '../ui/Modal';
 import { onQuoteRun, openQuotePdf, showInsurerTab } from './run';
@@ -34,8 +34,10 @@ export function QuoteWorkspace(props: {
   children: ReactNode;
 }): React.JSX.Element {
   const { selected } = props;
-  // A paused insurer's products are not offered (shared/insurers/availability.ts).
-  const options = props.options.filter((o) => !isInsurerNamePaused(o.insurer));
+  // A paused insurer's products, and removed products, are not offered (availability.ts).
+  const options = props.options.filter(
+    (o) => !isInsurerNamePaused(o.insurer) && !isProductRemoved(o.key),
+  );
   const [running, setRunning] = useState(false);
   const [ranFor, setRanFor] = useState<{
     insurerId: string;

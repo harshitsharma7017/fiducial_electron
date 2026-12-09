@@ -393,6 +393,7 @@ describe('the client service and IPC channels', () => {
         signOut: () => Promise.resolve(false),
         pagesOf: () => [],
       },
+      openExternal: () => Promise.resolve(),
       logger,
     });
     const dispatch = createDispatcher(createHandlers({ insurers, clients, quotes: unusedQuotes }), {

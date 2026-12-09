@@ -12,6 +12,16 @@ import {
 } from '../../../shared/contracts/client-quote';
 import { NIVA_KNOWN_ADD_ONS, NIVA_SUMS_INSURED } from '../../../shared/insurers/niva-health';
 import { NIA_PA_EXCESS, NIA_PA_STATUSES, NIA_PA_SUMS } from '../../../shared/insurers/nia-pa';
+import { isProductRemoved } from '../../../shared/insurers/availability';
+import {
+  NIA_BLOOD_PRESSURE_NAMES,
+  NIA_HBA1C_NAMES,
+  NIA_MEDICLAIM_PLAN_NAMES,
+  NIA_PAYMENT_FREQUENCY_NAMES,
+  NIA_YUVA_PLAN_NAMES,
+  NIA_ZONE_NAMES,
+  type NiaHealthRun,
+} from '../../../shared/insurers/nia-health';
 import {
   HDFC_CITIES,
   HDFC_ENERGY_PLANS,
@@ -97,6 +107,63 @@ function NewIndia(props: {
   patch: (c: Partial<Of<'new-india'>>) => void;
 }): React.JSX.Element {
   const { value: c, patch } = props;
+  const h = c.health ?? {};
+  const setHealth = (change: Partial<NiaHealthRun>) => {
+    const next = Object.fromEntries(
+      Object.entries({ ...h, ...change }).filter(([, v]) => v !== undefined),
+    ) as NiaHealthRun;
+    patch({ health: Object.keys(next).length > 0 ? next : undefined });
+  };
+  /** A list of New India's answers; `blank`: the option that leaves it for the advisor. */
+  const pick = <K extends keyof NiaHealthRun>(
+    key: K,
+    label: string,
+    names: Record<string, string>,
+    blank = 'Leave for me',
+  ) => (
+    <label>
+      {label}
+      <select
+        value={h[key] === undefined ? '' : String(h[key])}
+        onChange={(e) =>
+          setHealth({
+            [key]: e.target.value === '' ? undefined : e.target.value,
+          })
+        }
+      >
+        <option value="">{blank}</option>
+        {Object.entries(names).map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const yesNo = (key: 'previousNiaPolicy' | 'hospitalised', label: string, blank: string) => (
+    <label>
+      {label}
+      <select
+        value={h[key] === undefined ? '' : h[key] ? 'yes' : 'no'}
+        onChange={(e) =>
+          setHealth({ [key]: e.target.value === '' ? undefined : e.target.value === 'yes' })
+        }
+      >
+        <option value="">{blank}</option>
+        <option value="no">No</option>
+        <option value="yes">Yes</option>
+      </select>
+    </label>
+  );
+  const whole = (key: 'heightCm' | 'weightKg', label: string, min: number, max: number) => (
+    <WholeNumber
+      label={label}
+      value={h[key]}
+      min={min}
+      max={max}
+      onChange={(n) => setHealth({ [key]: n })}
+    />
+  );
   return (
     <>
       <FormSection title="Health policies" description={CHOICES_NOTE}>
@@ -105,104 +172,169 @@ function NewIndia(props: {
             No member has diabetes, hypertension, a critical, chronic or recurring illness or an
             adverse medical history (New India&rsquo;s questions).
           </Check>
+          {pick('zone', 'Zone (both policies)', NIA_ZONE_NAMES)}
         </FormGrid>
       </FormSection>
-      <FormSection title="Personal accident (Sukshma, Janata)">
-        <FormGrid columns={4}>
-          <label>
-            Sum insured
-            <select
-              value={c.paSumInsured ?? QUOTE_DEFAULTS.paSumInsured}
-              onChange={(e) =>
-                patch({ paSumInsured: e.target.value as Of<'new-india'>['paSumInsured'] })
-              }
-            >
-              {NIA_PA_SUMS.map((s) => (
-                <option key={s} value={s}>
-                  {rupees(Number(s))}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Status of the insured
-            <select
-              value={c.paStatus ?? QUOTE_DEFAULTS.paStatus}
-              onChange={(e) => patch({ paStatus: e.target.value as Of<'new-india'>['paStatus'] })}
-            >
-              {Object.entries(NIA_PA_STATUSES).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Years
-            <select
-              value={c.paTerm ?? QUOTE_DEFAULTS.paTerm}
-              onChange={(e) => patch({ paTerm: Number(e.target.value) })}
-            >
-              {YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Excess (Janata, %)
-            <select
-              value={c.paExcess ?? QUOTE_DEFAULTS.paExcess}
-              onChange={(e) => patch({ paExcess: e.target.value as Of<'new-india'>['paExcess'] })}
-            >
-              {NIA_PA_EXCESS.map((x) => (
-                <option key={x} value={x}>
-                  {x}
-                </option>
-              ))}
-            </select>
-          </label>
+      <FormSection title="New India Mediclaim">
+        <FormGrid columns={3}>
+          {pick(
+            'mediclaimPlan',
+            'Plan',
+            { uplift: NIA_MEDICLAIM_PLAN_NAMES.uplift },
+            'Basic (default)',
+          )}
+          {yesNo('previousNiaPolicy', 'Previous New India health policy', 'No (default)')}
         </FormGrid>
       </FormSection>
-      <FormSection title="Personal accident (Pension)">
-        <FormGrid>
-          <label>
-            Monthly pension (₹)
-            <input
-              inputMode="numeric"
-              value={c.monthlyPensionRupees ?? ''}
-              onChange={(e) => {
-                const n = Number(e.target.value.replace(/\D/g, ''));
-                patch({ monthlyPensionRupees: n > 0 ? n : undefined });
-              }}
-            />
-          </label>
-          <label>
-            Organisation before retirement
-            <input
-              maxLength={30}
-              value={c.pensionOrganisation ?? ''}
-              onChange={(e) => patch({ pensionOrganisation: e.target.value || undefined })}
-            />
-          </label>
+      <FormSection title="Yuva Bharat">
+        <FormGrid columns={3}>
+          {pick('yuvaPlan', 'Plan type', NIA_YUVA_PLAN_NAMES)}
+          {pick(
+            'paymentFrequency',
+            'Payment frequency',
+            Object.fromEntries(
+              Object.entries(NIA_PAYMENT_FREQUENCY_NAMES).filter(([k]) => k !== 'yearly'),
+            ),
+            'Yearly (default)',
+          )}
+          {whole('heightCm', 'Proposer’s height (cm)', 50, 250)}
+          {whole('weightKg', 'Proposer’s weight (kg)', 10, 300)}
+          {pick('bloodPressure', 'Proposer’s blood pressure', NIA_BLOOD_PRESSURE_NAMES)}
+          {pick('hba1c', 'Proposer’s HbA1c (Diabetic)', NIA_HBA1C_NAMES)}
+          {yesNo('hospitalised', 'Proposer hospitalised before', 'Leave for me')}
         </FormGrid>
       </FormSection>
-      <FormSection title="Declarations">
-        <FormGrid>
-          <Check checked={c.noClaims} onChange={(noClaims) => patch({ noClaims })}>
-            No claim in the previous three years (New India does not issue the policy online
-            otherwise).
-          </Check>
-          <Check
-            checked={c.noDisabilities}
-            onChange={(noDisabilities) => patch({ noDisabilities })}
-          >
-            The insured has no physical disabilities or defects.
-          </Check>
-        </FormGrid>
-      </FormSection>
+      {/* New India's PA is removed for now (availability.ts): its choices are hidden, kept. */}
+      {!isProductRemoved('nia-pa') && (
+        <>
+          <FormSection title="Personal accident (Sukshma, Janata)">
+            <FormGrid columns={4}>
+              <label>
+                Sum insured
+                <select
+                  value={c.paSumInsured ?? QUOTE_DEFAULTS.paSumInsured}
+                  onChange={(e) =>
+                    patch({ paSumInsured: e.target.value as Of<'new-india'>['paSumInsured'] })
+                  }
+                >
+                  {NIA_PA_SUMS.map((s) => (
+                    <option key={s} value={s}>
+                      {rupees(Number(s))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Status of the insured
+                <select
+                  value={c.paStatus ?? QUOTE_DEFAULTS.paStatus}
+                  onChange={(e) =>
+                    patch({ paStatus: e.target.value as Of<'new-india'>['paStatus'] })
+                  }
+                >
+                  {Object.entries(NIA_PA_STATUSES).map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Years
+                <select
+                  value={c.paTerm ?? QUOTE_DEFAULTS.paTerm}
+                  onChange={(e) => patch({ paTerm: Number(e.target.value) })}
+                >
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Excess (Janata, %)
+                <select
+                  value={c.paExcess ?? QUOTE_DEFAULTS.paExcess}
+                  onChange={(e) =>
+                    patch({ paExcess: e.target.value as Of<'new-india'>['paExcess'] })
+                  }
+                >
+                  {NIA_PA_EXCESS.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </FormGrid>
+          </FormSection>
+          <FormSection title="Personal accident (Pension)">
+            <FormGrid>
+              <label>
+                Monthly pension (₹)
+                <input
+                  inputMode="numeric"
+                  value={c.monthlyPensionRupees ?? ''}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(/\D/g, ''));
+                    patch({ monthlyPensionRupees: n > 0 ? n : undefined });
+                  }}
+                />
+              </label>
+              <label>
+                Organisation before retirement
+                <input
+                  maxLength={30}
+                  value={c.pensionOrganisation ?? ''}
+                  onChange={(e) => patch({ pensionOrganisation: e.target.value || undefined })}
+                />
+              </label>
+            </FormGrid>
+          </FormSection>
+          <FormSection title="Declarations">
+            <FormGrid>
+              <Check checked={c.noClaims} onChange={(noClaims) => patch({ noClaims })}>
+                No claim in the previous three years (New India does not issue the policy online
+                otherwise).
+              </Check>
+              <Check
+                checked={c.noDisabilities}
+                onChange={(noDisabilities) => patch({ noDisabilities })}
+              >
+                The insured has no physical disabilities or defects.
+              </Check>
+            </FormGrid>
+          </FormSection>
+        </>
+      )}
     </>
+  );
+}
+
+/** A whole number box kept as typed; saved only once within min..max (else left blank). */
+function WholeNumber(props: {
+  label: string;
+  value: number | undefined;
+  min: number;
+  max: number;
+  onChange: (value: number | undefined) => void;
+}): React.JSX.Element {
+  const [text, setText] = useState(props.value?.toString() ?? '');
+  return (
+    <label>
+      {props.label}
+      <input
+        inputMode="numeric"
+        value={text}
+        onChange={(e) => {
+          const t = e.target.value.replace(/\D/g, '').slice(0, 3);
+          setText(t);
+          const n = Number(t);
+          props.onChange(t && n >= props.min && n <= props.max ? n : undefined);
+        }}
+      />
+    </label>
   );
 }
 

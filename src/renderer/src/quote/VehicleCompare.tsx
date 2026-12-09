@@ -11,6 +11,18 @@ import type { VehicleQuoteDetails, VehicleRecord } from '../../../shared/contrac
 import { HDFC_MOTOR_NAMES, hdfcProductFor } from '../../../shared/insurers/hdfc';
 import { CompareRunner, type Built, type CompareRow } from './ComparePanel';
 import { isInsurerPaused } from '../../../shared/insurers/availability';
+import {
+  TATA_MOTOR_PRODUCT_NAMES,
+  TATA_MOTOR_PRODUCTS,
+  type TataMotorProduct,
+  tataMotorProductsFor,
+} from '../../../shared/insurers/tata';
+import {
+  NIA_MOTOR_PRODUCT_NAMES,
+  NIA_MOTOR_PRODUCTS,
+  type NiaMotorProduct,
+  niaMotorProductsFor,
+} from '../../../shared/insurers/nia-motor';
 
 /** Where the advisor adds what a run lacks. */
 const WHERE = "in the vehicle's Additional details (Vehicles → Edit)";
@@ -63,9 +75,9 @@ export function VehicleComparePanel(props: {
   const vehicle = record.saved.vehicle;
   const vehicleId = record.id;
   const renewal = vehicle.condition === 'pre-owned';
-  const newIndiaFits =
-    (vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler') &&
-    vehicle.condition === 'new';
+  // New India: its motor forms that fit the vehicle (Standalone CPA cover is run from the
+  // vehicle's own panel: it asks the owner's date of birth).
+  const niaProducts = niaMotorProductsFor(vehicle).filter((p) => p !== 'cpa');
   const hdfcProduct = hdfcProductFor(vehicle.vehicleClass);
   const digitFits =
     vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler';
@@ -85,8 +97,19 @@ export function VehicleComparePanel(props: {
     const withWhere = (m: string[]) => (m.length > 0 ? [`${m.join(', ')} ${WHERE}`] : m);
     switch (insurerId) {
       case 'united-india':
-      case 'new-india':
         return { ok: true, request: { product: 'motor', vehicleId, insurerId } };
+      case 'new-india': {
+        const nia = (NIA_MOTOR_PRODUCTS as readonly string[]).includes(product)
+          ? (product as NiaMotorProduct)
+          : null;
+        if (!nia) return { ok: false, missing: ['a New India product'] };
+        if (renewal) need(has(d.registrationNumber), 'the registration number');
+        if (missing.length > 0) return { ok: false, missing: withWhere(missing) };
+        return {
+          ok: true,
+          request: { product: 'motor', vehicleId, insurerId, nia: { product: nia } },
+        };
+      }
       case 'hdfc-ergo': {
         need(has(d.rtoCity), 'the RTO city (as PIE lists it)');
         need(has(d.ownerName), "the owner's name");
@@ -175,21 +198,31 @@ export function VehicleComparePanel(props: {
         };
       }
       case 'go-digit': {
-        // Digit fills a registered vehicle in from its number; a new vehicle's form is handed over.
-        if (renewal) {
-          need(has(d.registrationNumber), 'the registration number');
-          need(has(d.rtoCity), 'the RTO city');
-          need(d.previousEnd !== '', "the previous policy's end date");
-        }
-        if (missing.length > 0) return { ok: false, missing: withWhere(missing) };
+        // Digit fills a registered vehicle in from its saved number, a new one from the saved make
+        // and model; whatever is not saved is left for the advisor, listed, and the rest filled.
         return {
           ok: true,
           request: {
             product: 'digit-motor',
             vehicleId,
             insurerId,
-            run: renewal ? { registrationNumber: d.registrationNumber } : {},
+            run:
+              renewal && has(d.registrationNumber)
+                ? { registrationNumber: d.registrationNumber.trim() }
+                : {},
           },
+        };
+      }
+      case 'tata-aig': {
+        const tata = (TATA_MOTOR_PRODUCTS as readonly string[]).includes(product)
+          ? (product as TataMotorProduct)
+          : null;
+        if (!tata) return { ok: false, missing: ['a Tata AIG product'] };
+        if (tata !== 'sacpa') need(has(d.registrationNumber), 'the registration number');
+        if (missing.length > 0) return { ok: false, missing: withWhere(missing) };
+        return {
+          ok: true,
+          request: { product: 'tata-motor', vehicleId, insurerId, run: { product: tata } },
         };
       }
       default:
@@ -209,10 +242,11 @@ export function VehicleComparePanel(props: {
     {
       id: 'new-india',
       name: 'New India Assurance',
-      products: [['motor', vehicle.vehicleClass === 'two-wheeler' ? 'Two Wheeler' : 'Private Car']],
-      blocked: newIndiaFits
-        ? null
-        : "New India's motor forms are automated for new private cars and two-wheelers only.",
+      products: niaProducts.map((p) => [p, NIA_MOTOR_PRODUCT_NAMES[p]] as [string, string]),
+      blocked:
+        niaProducts.length > 0
+          ? null
+          : "New India's motor forms are automated for private cars, two-wheelers and goods-carrying vehicles.",
     },
     {
       id: 'hdfc-ergo',
@@ -230,16 +264,19 @@ export function VehicleComparePanel(props: {
       id: 'go-digit',
       name: 'Go Digit',
       products: [
-        [
-          'digit-motor',
-          renewal
-            ? 'Motor (Digit Plus)'
-            : 'Motor (Digit Plus): Brand new vehicle chosen, you fill it there',
-        ],
+        ['digit-motor', renewal ? 'Motor (Digit Plus)' : 'Motor (Digit Plus): Brand new vehicle'],
       ],
       blocked: digitFits
         ? null
         : "Go Digit's motor quote is automated for private cars and two-wheelers only.",
+    },
+    {
+      id: 'tata-aig',
+      name: 'Tata AIG',
+      products: tataMotorProductsFor(vehicle).map(
+        (p) => [p, TATA_MOTOR_PRODUCT_NAMES[p]] as [string, string],
+      ),
+      blocked: null,
     },
   ];
   // A paused insurer is not offered (shared/insurers/availability.ts).

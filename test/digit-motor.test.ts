@@ -2,7 +2,13 @@
 // vehicle takes, the city typed, and the run's request as the contract takes it.
 import { describe, expect, it } from 'vitest';
 import type { Vehicle } from '../src/shared/contracts/vehicle';
-import { digitCity, digitMotorRunSchema, digitProductType } from '../src/shared/insurers/digit';
+import {
+  digitCity,
+  digitMotorRunSchema,
+  digitProductType,
+  digitRegistrationNumber,
+  digitRtoCode,
+} from '../src/shared/insurers/digit';
 import { digitMotorProblems } from '../src/main/quotes/run-digit-motor';
 import { quoteRunRequestSchema } from '../src/shared/ipc/contract';
 
@@ -37,16 +43,27 @@ describe("Go Digit's motor quote", () => {
     expect(digitCity(undefined)).toBeNull();
   });
 
-  it('says what a registered vehicle lacks; a new one needs nothing', () => {
-    expect(digitMotorProblems(CAR, { registrationNumber: 'MH12AB1234' })).toEqual([]);
-    expect(digitMotorProblems({ ...CAR, quoteDetails: undefined }, {})).toEqual([
-      'Add the registration number.',
-      "Add the RTO city in the vehicle's Additional details (Quote details).",
-      "Add the previous policy's end date in the vehicle's Additional details.",
-    ]);
-    expect(digitMotorProblems({ ...CAR, condition: 'new', quoteDetails: undefined }, {})).toEqual(
-      [],
+  it('refuses only a class it does not take; what a vehicle lacks is left for the advisor', () => {
+    expect(digitMotorProblems(CAR)).toEqual([]);
+    expect(digitMotorProblems({ ...CAR, quoteDetails: undefined })).toEqual([]);
+    expect(digitMotorProblems({ ...CAR, condition: 'new', quoteDetails: undefined })).toEqual([]);
+    expect(digitMotorProblems({ ...CAR, vehicleClass: 'goods-private' })[0]).toContain(
+      'private cars and two-wheelers only',
     );
+  });
+
+  it("searches by the run's number, else the one saved with the vehicle", () => {
+    const saved = { ...CAR, quoteDetails: { registrationNumber: 'MH14CD5678' } };
+    expect(digitRegistrationNumber(saved, {})).toBe('MH14CD5678');
+    expect(digitRegistrationNumber(saved, { registrationNumber: 'MH12AB1234' })).toBe('MH12AB1234');
+    expect(digitRegistrationNumber(CAR, {})).toBeNull();
+  });
+
+  it("gives a new vehicle's RTO code from a saved number, never from a Bharat series one", () => {
+    expect(digitRtoCode('MH12AB1234')).toBe('MH12');
+    expect(digitRtoCode('DL3CAB1234')).toBe('DL03');
+    expect(digitRtoCode('22BH1234AB')).toBeNull();
+    expect(digitRtoCode(undefined)).toBeNull();
   });
 
   it('takes the number as written, and a 6-digit pincode only', () => {

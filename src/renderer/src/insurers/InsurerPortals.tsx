@@ -97,6 +97,7 @@ function savedWhat(portal: InsurerPortalView | undefined): string {
 }
 
 function automationText(portal: InsurerPortalView): string {
+  if (portal.openInBrowser) return 'Opens in your browser; sign in there';
   if (portal.automation === 'autofill' && portal.loginMethod === 'otp')
     return `Fills your ${savedWhat(portal)}; you ask for the OTP`;
   if (portal.automation === 'autofill') return 'Fills your user ID and password';
@@ -338,11 +339,13 @@ function InsurerCard(props: {
   const fill = portal.lastFill ? FILL_MESSAGES[portal.lastFill] : null;
   // No sign-in saved yet: saving it comes first (the portal still opens for signing in by hand).
   const needsLogin = canSaveLogin && !portal.loginSaved;
-  const openLabel = portal.windowOpen
-    ? 'Show portal'
-    : portal.lastSessionEnd === 'expired' || portal.lastSessionEnd === 'signed-out'
-      ? 'Sign in again'
-      : 'Open portal';
+  const openLabel = portal.openInBrowser
+    ? 'Open in browser'
+    : portal.windowOpen
+      ? 'Show portal'
+      : portal.lastSessionEnd === 'expired' || portal.lastSessionEnd === 'signed-out'
+        ? 'Sign in again'
+        : 'Open portal';
   const opening = busy === 'open';
 
   // Sign out and Forget sign-in are buttons of their own; the menu keeps the occasional ones.

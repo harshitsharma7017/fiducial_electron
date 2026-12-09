@@ -14,6 +14,7 @@ import { runNiaPaQuote } from '../../src/main/quotes/run-nia-pa';
 import { runNiaRuralQuote } from '../../src/main/quotes/run-nia-rural';
 import { runNiaTravelQuote } from '../../src/main/quotes/run-nia-travel';
 import { runNivaHealthQuote } from '../../src/main/quotes/run-niva-health';
+import { runTataMotorQuote } from '../../src/main/quotes/run-tata-motor';
 import { runBajajPaQuote } from '../../src/main/quotes/run-bajaj-pa';
 import {
   runIciciElevateQuote,
@@ -57,5 +58,6 @@ export {
   runNiaRuralQuote,
   runNiaTravelQuote,
   runNivaHealthQuote,
+  runTataMotorQuote,
   setSessionPolicy,
 };

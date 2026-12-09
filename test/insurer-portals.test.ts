@@ -36,7 +36,7 @@ describe('the insurer portal registry', () => {
     ]);
   });
 
-  it('uses saved sign-in details for the seven password portals, Go Digit and Tata AIG (their OTP ID)', () => {
+  it('uses saved sign-in details for the six password portals, Go Digit and Tata AIG (their OTP ID)', () => {
     expect(
       INSURER_PORTALS.filter(usesSavedLogin)
         .map((p) => p.id)
@@ -48,7 +48,6 @@ describe('the insurer portal registry', () => {
       'icici-lombard',
       'new-india',
       'niva-bupa',
-      'royal-sundaram',
       'tata-aig',
       'united-india',
     ]);
@@ -82,13 +81,28 @@ describe('the insurer portal registry', () => {
     });
   });
 
-  it("fills Royal Sundaram's user ID first, its password once the page asks for it", () => {
+  it("opens Royal Sundaram in the normal browser (its site refuses the app's), signed in by hand", () => {
     expect(portal('royal-sundaram')).toMatchObject({
       loginMethod: 'password',
-      automation: 'autofill',
-      form: { username: '#uName', password: '#pWord', captcha: '#captcha', usernameFirst: true },
+      automation: 'manual',
+      openInBrowser: true,
     });
-    expect(portal('royal-sundaram').otpSignInId).toBeUndefined();
+    expect(portal('royal-sundaram').form).toBeUndefined();
+    expect(INSURER_PORTALS.filter((p) => p.openInBrowser).map((p) => p.id)).toEqual([
+      'royal-sundaram',
+    ]);
+  });
+
+  it('refuses a portal opened in the normal browser that the app would fill', () => {
+    const rs = portal('royal-sundaram');
+    expect(
+      insurerPortalSchema.safeParse({
+        ...rs,
+        automation: 'autofill',
+        form: { username: '#uName', password: '#pWord', pages: [{ path: '/iPolicyMotor/login' }] },
+      }).success,
+    ).toBe(false);
+    expect(insurerPortalSchema.safeParse(rs).success).toBe(true);
   });
 
   it('leaves Star Health to sign in by hand', () => {
@@ -180,7 +194,6 @@ describe('mayFillLogin', () => {
     ['icici-lombard', 'https://nysa.icicilombard.com/#/login?returnUrl=%2Fhome'],
     ['hdfc-ergo', 'https://1up.hdfcergo.com/'],
     ['niva-bupa', 'https://uno.nivabupa.com/uno/#/login'],
-    ['royal-sundaram', 'https://ilounge.royalsundaram.in/iPolicyMotor/login'],
     ['tata-aig', 'https://sellonline.tataaig.com/ipdsv2/login/#/login'],
     [
       'bajaj-allianz',
@@ -403,11 +416,9 @@ describe('Royal Sundaram and Tata AIG (8 December 2026)', () => {
   });
 
   it('is waiting for sign-in on their sign-in pages only', () => {
+    // Royal Sundaram opens in the normal browser: the app never watches its pages.
     expect(
-      isSignInPage(portal('royal-sundaram'), 'https://ilounge.royalsundaram.in/iPolicyMotor/login'),
-    ).toBe(true);
-    expect(
-      isSignInPage(portal('royal-sundaram'), 'https://ilounge.royalsundaram.in/iPolicyMotor/home'),
+      mayFillLogin(portal('royal-sundaram'), 'https://ilounge.royalsundaram.in/iPolicyMotor/login'),
     ).toBe(false);
     // Tata AIG asks for the OTP on its sign-in page itself.
     expect(

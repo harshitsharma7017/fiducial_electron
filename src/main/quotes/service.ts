@@ -20,7 +20,8 @@ import type { Logger } from '../logging/logger';
 import type { QuoteRunRequest } from '../../shared/ipc/contract';
 import { clientForInsurer } from '../../shared/contracts/client';
 import { findPortal, INSURER_PORTALS, mayFillLogin } from '../../shared/insurers/portals';
-import { isInsurerPaused } from '../../shared/insurers/availability';
+import { isInsurerPaused, isProductRemoved } from '../../shared/insurers/availability';
+import { NIA_HEALTH_OFFERED } from '../../shared/insurers/nia-health';
 import { GUESSED_READING, type HandOver } from './hand-over';
 import { formChanges, parseFormValues } from './form-changes';
 import type { PageOp, PageOpResult } from './page-ops';
@@ -51,6 +52,7 @@ import { runNiaHealthQuote } from './run-nia-health';
 import { runNiaMotorQuote } from './run-nia-motor';
 import { runIciciMotorQuote } from './run-icici-motor';
 import { runDigitMotorQuote } from './run-digit-motor';
+import { runTataMotorQuote } from './run-tata-motor';
 import { IciciApiError, type IciciApiClient } from '../icici-api/client';
 import { runIciciHealthPremium } from '../icici-api/health';
 import { runIciciMotorPremium } from '../icici-api/motor';
@@ -245,6 +247,7 @@ const KIND: Partial<Record<QuoteRunRequest['product'], string>> = {
   'hdfc-motor': 'Motor',
   'icici-motor': 'Motor',
   'digit-motor': 'Motor',
+  'tata-motor': 'Motor',
   'icici-api-motor': 'Motor',
   'icici-api-health': 'Health',
   'travel-proposal': 'Travel',
@@ -267,6 +270,7 @@ const PRODUCT_TITLE: Partial<Record<QuoteRunRequest['product'], string>> = {
   'hdfc-motor': 'motor',
   'icici-motor': 'motor',
   'digit-motor': 'motor',
+  'tata-motor': 'motor',
   'icici-api-motor': 'motor',
   'hdfc-mst': 'MST',
   'icici-elevate': 'Elevate',
@@ -952,6 +956,18 @@ export function createQuoteService(deps: {
           problems: [],
         };
       }
+      // A removed product or New India health policy (availability.ts): refused the same way.
+      if (
+        isProductRemoved(request.product) ||
+        (request.product === 'nia-health' && !NIA_HEALTH_OFFERED.includes(request.policy))
+      ) {
+        return {
+          outcome: 'refused',
+          step: null,
+          message: 'This product is not offered in this version of the app.',
+          problems: [],
+        };
+      }
       // One quote per insurer at a time (several insurers' quotes run at once, each in its tab).
       if (active.has(insurerId)) {
         return {
@@ -1121,9 +1137,11 @@ export function createQuoteService(deps: {
               ? insurerId !== 'icici-lombard'
               : request.product === 'digit-motor'
                 ? insurerId !== 'go-digit'
-                : newIndiaOnly
-                  ? insurerId !== 'new-india'
-                  : insurerId !== 'united-india' && !newIndiaMotor;
+                : request.product === 'tata-motor'
+                  ? insurerId !== 'tata-aig'
+                  : newIndiaOnly
+                    ? insurerId !== 'new-india'
+                    : insurerId !== 'united-india' && !newIndiaMotor;
     if (wrongInsurer) {
       return {
         outcome: 'refused',
@@ -1189,7 +1207,8 @@ export function createQuoteService(deps: {
       request.product === 'motor' ||
       request.product === 'hdfc-motor' ||
       request.product === 'icici-motor' ||
-      request.product === 'digit-motor'
+      request.product === 'digit-motor' ||
+      request.product === 'tata-motor'
         ? {
             kind: 'vehicle' as const,
             vehicle: (await deps.clients.getVehicle(request.vehicleId)).saved.vehicle,
@@ -1240,9 +1259,16 @@ export function createQuoteService(deps: {
                     run: request.run,
                     ...(deps.diagnose ? { diagnose: deps.diagnose } : {}),
                   })
-                : newIndiaMotor
-                  ? await runNiaMotorQuote({ windows, vehicle: subject.vehicle, today })
-                  : await runUiicMotorQuote({ windows, vehicle: subject.vehicle, today });
+                : request.product === 'tata-motor'
+                  ? await runTataMotorQuote({ windows, vehicle: subject.vehicle, run: request.run })
+                  : newIndiaMotor
+                    ? await runNiaMotorQuote({
+                        windows,
+                        vehicle: subject.vehicle,
+                        today,
+                        ...(request.product === 'motor' && request.nia ? { run: request.nia } : {}),
+                      })
+                    : await runUiicMotorQuote({ windows, vehicle: subject.vehicle, today });
       } else if (subject.kind === 'traveller') {
         const travel = {
           windows,
@@ -1341,6 +1367,7 @@ export function createQuoteService(deps: {
           client: subject.record.client,
           policy: request.policy,
           goodHealth: request.goodHealthConfirmed,
+          ...(request.nia ? { run: request.nia } : {}),
           today,
         });
       } else if (
@@ -1349,6 +1376,7 @@ export function createQuoteService(deps: {
         request.product !== 'hdfc-motor' &&
         request.product !== 'icici-motor' &&
         request.product !== 'digit-motor' &&
+        request.product !== 'tata-motor' &&
         request.product !== 'travel-proposal' &&
         request.product !== 'omp-proposal' &&
         request.product !== 'nia-travel' &&

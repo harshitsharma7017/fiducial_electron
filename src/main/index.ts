@@ -169,6 +169,7 @@ function start(): void {
       windows: portalWindows,
       recorder: createFormRecorder({ dir: join(userData, 'recordings'), logger }),
       logger,
+      openExternal: (url) => shell.openExternal(url),
     });
     const clients = createClientService({
       enabled: automation,

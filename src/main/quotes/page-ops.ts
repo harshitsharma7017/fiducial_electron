@@ -150,6 +150,11 @@ export type PageOp =
       after?: string[];
       /** A suggestion that starts with an option will do (PIE's "ABOHAR - PUNJAB" for "Abohar"). */
       startsWith?: boolean;
+      /**
+       * A suggestion that contains an option will do (Digit's brand list reads make and model
+       * together, "Maruthisan Pvt Ltd Ms 3.0", for the model "Ms 3.0").
+       */
+      contains?: boolean;
       /** How long to wait for the suggestions once typed; 4 seconds if absent. */
       suggestMs?: number;
       /**
@@ -457,12 +462,28 @@ export type PageOp =
    * Types a date into a box that takes it as dd/mm/yyyy (New India's dates of birth), then leaves
    * the box so the page works the age out. A read-only box (a calendar only) fails `read-only`.
    */
-  | { op: 'typeDate'; input: string; date: string }
+  | {
+      op: 'typeDate';
+      input: string;
+      date: string;
+      /**
+       * If the box is read-only or does not keep the typed date, pick it in the page's calendar
+       * instead (pickDate on the same box): New India's health forms, where the advisor used the
+       * calendar (recording of 9 December 2026).
+       */
+      orPick?: boolean;
+    }
   /**
    * Waits for a button, link or label reading exactly `text` to be on the page, shown or not (a
    * form recognised by a button inside a closed section: New India's Add Animal).
    */
-  | { op: 'hasText'; text: string; timeoutMs: number }
+  | {
+      op: 'hasText';
+      text: string;
+      timeoutMs: number;
+      /** Any shown element reading exactly `text` (a toast's text), not only a button, link or label. */
+      anywhere?: boolean;
+    }
   /**
    * Opens every closed section of the form: each section link (a link in a heading) whose body
    * (the element after the heading, or after the heading's box) is hidden. An open section is left
@@ -589,11 +610,15 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
     const value = (el as HTMLSelectElement).value ?? '';
     return value === '' || /^\?.*\?$/.test(value);
   };
-  const buttonWithText = (root: ParentNode, label: string): HTMLElement | null =>
-    (Array.from(
-      root.querySelectorAll('button, input[type="button"], input[type="submit"], a'),
-    ).find((b) => visible(b) && (text(b) || (b as HTMLInputElement).value) === label) as
-      HTMLElement | undefined) ?? null;
+  // The innermost match: New India wraps its alerts' OK button in a link (form > a > button,
+  // recorded 8 December 2026), and a click on the link does not reach the button; a click on the
+  // button reaches both.
+  const buttonWithText = (root: ParentNode, label: string): HTMLElement | null => {
+    const hits = Array.from(
+      root.querySelectorAll<HTMLElement>('button, input[type="button"], input[type="submit"], a'),
+    ).filter((b) => visible(b) && (text(b) || (b as HTMLInputElement).value) === label);
+    return hits.find((b) => !hits.some((o) => o !== b && b.contains(o))) ?? null;
+  };
   /** A full press: some widgets act on pointer or mouse down, others on click. */
   const pressEl = (el: Element): void => {
     const at = { bubbles: true, cancelable: true, view: window, button: 0 };
@@ -2373,8 +2398,12 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
       const loose = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase();
       const found = await until(
         () =>
-          Array.from(document.querySelectorAll('button, a, label')).find(
-            (el) => loose(el.textContent ?? '') === loose(command.text),
+          Array.from(
+            document.querySelectorAll(command.anywhere ? 'body *' : 'button, a, label'),
+          ).find(
+            (el) =>
+              loose(el.textContent ?? '') === loose(command.text) &&
+              (!command.anywhere || visible(el)),
           ) ?? null,
         command.timeoutMs,
       );
@@ -2411,7 +2440,10 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
       const want = `${d}/${m}/${y}`;
       const box = await until(() => first(document, command.input), 5000);
       if (!(box instanceof HTMLInputElement)) return { ok: false, detail: 'not-found' };
-      if (box.readOnly || box.disabled) return { ok: false, detail: 'read-only' };
+      const pick = () =>
+        quotePageAgent({ op: 'pickDate', input: command.input, date: command.date, waitMs: 3000 });
+      if (box.disabled) return { ok: false, detail: 'read-only' };
+      if (box.readOnly) return command.orPick ? pick() : { ok: false, detail: 'read-only' };
       box.focus();
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
       if (setter?.set) setter.set.call(box, want);
@@ -2426,9 +2458,8 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
       fire(box, 'blur');
       await sleep(700);
       const now = (first(document, command.input) as HTMLInputElement | null)?.value ?? '';
-      return now.replace(/-/g, '/') === want
-        ? { ok: true }
-        : { ok: false, detail: `not-kept: box shows "${now}"` };
+      if (now.replace(/-/g, '/') === want) return { ok: true };
+      return command.orPick ? pick() : { ok: false, detail: `not-kept: box shows "${now}"` };
     }
     case 'stepper': {
       const get = () => findCounters()[command.index] ?? null;
@@ -2886,6 +2917,12 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
     }
     case 'pickOption': {
       const loose = (t: string) => t.replace(/\s+/g, '').toLowerCase();
+      const fits = (shown: string, option: string): boolean =>
+        command.contains
+          ? loose(shown).includes(loose(option))
+          : command.startsWith
+            ? loose(shown).startsWith(loose(option))
+            : loose(shown) === loose(option);
       const find = (): HTMLInputElement | null => {
         const all = Array.from(document.querySelectorAll(command.selector)).filter(visible);
         const el = command.after
@@ -2971,11 +3008,7 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
       if (!shown) return { ok: false, detail: 'no-match (no suggestions)' };
       let match: HTMLElement | undefined;
       for (const option of command.options) {
-        match = items().find((o) =>
-          command.startsWith
-            ? loose(text(o)).startsWith(loose(option))
-            : loose(text(o)) === loose(option),
-        );
+        match = items().find((o) => fits(text(o), option));
         if (match) break;
       }
       if (!match) {
@@ -2987,9 +3020,7 @@ export async function quotePageAgent(command: PageOp): Promise<PageOpResult> {
         return { ok: false, detail: `no-match (offered: ${offered})` };
       }
       const chosen = text(match);
-      const wanted = command.options.find((o) =>
-        command.startsWith ? loose(chosen).startsWith(loose(o)) : loose(chosen) === loose(o),
-      );
+      const wanted = command.options.find((o) => fits(chosen, o));
       match.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       match.click();
       await sleep(700);

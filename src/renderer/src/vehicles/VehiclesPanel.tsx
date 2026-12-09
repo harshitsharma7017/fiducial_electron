@@ -11,7 +11,18 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { RecordPage, type RecordItem } from '../ui/RecordPage';
 import { toast } from '../ui/toast';
 import { isInsurerPaused } from '../../../shared/insurers/availability';
-import { QuoteWorkspace } from '../quote/QuoteWorkspace';
+import {
+  TATA_MOTOR_PRODUCT_NAMES,
+  type TataMotorProduct,
+  tataMotorProductsFor,
+} from '../../../shared/insurers/tata';
+import {
+  NIA_MOTOR_PRODUCT_NAMES,
+  type NiaMotorProduct,
+  type NiaMotorRun,
+  niaMotorProductsFor,
+} from '../../../shared/insurers/nia-motor';
+import { QuoteWorkspace, type QuoteOption } from '../quote/QuoteWorkspace';
 import type { VehicleSummary } from '../../../shared/contracts/vehicle';
 import type { QuoteRunResultView } from '../../../shared/ipc/contract';
 import {
@@ -49,8 +60,10 @@ export function VehiclesPanel(): React.JSX.Element | null {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  /** The quote workspace is open for this record. */
-  const [quoting, setQuoting] = useState<string | null>(null);
+  /** The quote workspace is open for this record, with the product chosen in it (if any). */
+  const [quoting, setQuoting] = useState<{ id: string; product: string | null } | null>(null);
+  // ICICI's Partner API product only once the API is set up (as for health clients).
+  const iciciApi = useIciciApiReady();
 
   const refresh = useCallback(async () => {
     const result = await window.fqf.vehicles.list().catch(() => null);
@@ -92,7 +105,7 @@ export function VehiclesPanel(): React.JSX.Element | null {
     else toast('Vehicle deleted.');
     await refresh();
   };
-  const quoteFor = quoting ? (vehicles?.find((v) => v.id === quoting) ?? null) : null;
+  const quoteFor = quoting ? (vehicles?.find((v) => v.id === quoting.id) ?? null) : null;
   const toDelete = confirmDelete ? vehicles?.find((v) => v.id === confirmDelete) : undefined;
   const items: RecordItem[] | null =
     vehicles?.map((v) => ({
@@ -107,7 +120,11 @@ export function VehiclesPanel(): React.JSX.Element | null {
           ? { label: 'New', tone: 'info' as const }
           : { label: 'Pre-owned', tone: 'neutral' as const },
       updatedAt: v.updatedAt,
-      primary: { label: 'Motor quote', icon: Zap, onClick: () => setQuoting(v.id) },
+      primary: {
+        label: 'Motor quote',
+        icon: Zap,
+        onClick: () => setQuoting({ id: v.id, product: null }),
+      },
       // The motor quote starts from the card's button; its menu only edits and deletes.
       menu: [
         { label: 'Edit vehicle', icon: Pencil, onSelect: () => void edit(v) },
@@ -185,21 +202,15 @@ export function VehiclesPanel(): React.JSX.Element | null {
       <QuoteWorkspace
         open={quoteFor !== null}
         subject={quoteFor?.name ?? ''}
-        options={[
-          {
-            key: 'motor',
-            insurer: 'United India',
-            label: 'Motor quote',
-            description: isInsurerPaused('new-india')
-              ? 'United India premium'
-              : 'United India premium, and New India for new cars and two-wheelers',
-          },
-        ]}
-        selected="motor"
-        onSelect={() => undefined}
+        options={quoteFor ? motorQuoteOptions(quoteFor, iciciApi) : []}
+        selected={quoting?.product ?? null}
+        onSelect={(product) => quoting && setQuoting({ id: quoting.id, product })}
         onClose={() => setQuoting(null)}
       >
-        {quoteFor && <MotorQuotePanel vehicle={quoteFor} />}
+        {quoteFor && quoting?.product && (
+          // Keyed by the product, so each one starts with its own fields and no earlier result.
+          <MotorProductPanel key={quoting.product} vehicle={quoteFor} product={quoting.product} />
+        )}
       </QuoteWorkspace>
       <ConfirmDialog
         open={toDelete !== undefined}
@@ -313,96 +324,242 @@ function VehicleForm(props: {
   );
 }
 
-/** Gets United India's motor premium for a saved vehicle. */
-function MotorQuotePanel(props: { vehicle: VehicleSummary }): React.JSX.Element {
-  const { vehicle } = props;
-  const [busy, setBusy] = useState<'united-india' | 'new-india' | null>(null);
-  const [result, setResult] = useState<QuoteRunResultView | { error: string } | null>(null);
-  // ICICI's Partner API section only once the API is set up; NYSA (normal sign-in) otherwise.
-  const iciciApi = useIciciApiReady();
-  const run = async (insurerId: 'united-india' | 'new-india') => {
-    setBusy(insurerId);
-    setResult(null);
-    const r = await runQuote({ product: 'motor', vehicleId: vehicle.id, insurerId }).catch(
-      () => null,
+/** True for the classes Digit's and ICICI's motor quotes take. */
+const carOrBike = (v: VehicleSummary) =>
+  v.vehicleClass === 'private-car' || v.vehicleClass === 'two-wheeler';
+
+/**
+ * The motor products offered for a vehicle, by insurer, as a health client's (request of
+ * 9 December 2026): the drawer lists them, and shows only the chosen one's form. New India and
+ * Tata AIG list each of their forms that fit the vehicle.
+ */
+function motorQuoteOptions(vehicle: VehicleSummary, iciciApi: boolean): QuoteOption[] {
+  const renewal = vehicle.condition === 'pre-owned';
+  const hdfc = hdfcProductFor(vehicle.vehicleClass);
+  const notCarOrBike = carOrBike(vehicle)
+    ? {}
+    : { unavailable: 'Private cars and two-wheelers only.' };
+  return [
+    {
+      key: 'uiic-motor',
+      insurer: 'United India',
+      label: 'Motor (Package Policy)',
+      description: 'Fills the Motor Premium Calculator and reads the premium',
+    },
+    ...niaMotorProductsFor(vehicle).map((p) => ({
+      key: `nia:${p}`,
+      insurer: 'New India Assurance',
+      label: NIA_MOTOR_PRODUCT_NAMES[p],
+      description:
+        p === 'cpa'
+          ? "Fills the owner-driver's cover; you press Calculate Premium"
+          : renewal
+            ? 'Looks the vehicle up by its number; you press Calculate Premium'
+            : 'Fills the vehicle details; you press Calculate Premium',
+    })),
+    {
+      key: 'hdfc-motor',
+      insurer: 'HDFC ERGO',
+      label: hdfc ? `${HDFC_MOTOR_NAMES[hdfc]} (PIE)` : 'Motor (PIE)',
+      description: 'Fills PIE, calculates and reads the premium',
+      ...(hdfc ? {} : { unavailable: 'PIE does not quote this class of vehicle.' }),
+    },
+    {
+      key: 'icici-motor',
+      insurer: 'ICICI Lombard',
+      label: renewal ? 'Motor (NYSA, Rollover)' : 'Motor (NYSA, New Business)',
+      description: renewal
+        ? 'Fetches the vehicle from Vahan and reads the premium'
+        : 'Opens New Business for you to fill',
+    },
+    ...(iciciApi
+      ? [
+          {
+            key: 'icici-api-motor',
+            insurer: 'ICICI Lombard',
+            label: 'Motor premium (partner API)',
+            description: 'Asks ICICI’s partner API for the premium',
+            ...notCarOrBike,
+          },
+        ]
+      : []),
+    {
+      key: 'digit-motor',
+      insurer: 'Go Digit',
+      label: renewal ? 'Motor (Digit Plus)' : 'Motor (Digit Plus, Brand new vehicle)',
+      description: renewal
+        ? 'Searches the saved number, fills the rest and reads the premium'
+        : 'Fills the Brand new vehicle form and reads the premium',
+      ...notCarOrBike,
+    },
+    ...tataMotorProductsFor(vehicle).map((p) => ({
+      key: `tata:${p}`,
+      insurer: 'Tata AIG',
+      label: TATA_MOTOR_PRODUCT_NAMES[p],
+      description:
+        p === 'sacpa'
+          ? 'Opens Plan Details for you to fill'
+          : 'Fetches the vehicle by its number; you press Tata’s premium button',
+    })),
+  ];
+}
+
+/** The chosen motor product's form (see motorQuoteOptions). */
+function MotorProductPanel(props: {
+  vehicle: VehicleSummary;
+  product: string;
+}): React.JSX.Element | null {
+  const { vehicle, product } = props;
+  const [kind, which] = product.split(':') as [string, string | undefined];
+  return (
+    <div className="quote-panel">
+      {kind === 'uiic-motor' && <UiicMotorSection vehicle={vehicle} />}
+      {kind === 'nia' && which && (
+        <NewIndiaMotorSection vehicle={vehicle} product={which as NiaMotorProduct} />
+      )}
+      {kind === 'hdfc-motor' && <HdfcMotorSection vehicle={vehicle} />}
+      {kind === 'icici-motor' && <IciciMotorSection vehicle={vehicle} />}
+      {kind === 'icici-api-motor' && <IciciApiMotorSection vehicle={vehicle} />}
+      {kind === 'digit-motor' && <DigitMotorSection vehicle={vehicle} />}
+      {kind === 'tata' && which && (
+        <TataMotorSection vehicle={vehicle} product={which as TataMotorProduct} />
+      )}
+    </div>
+  );
+}
+
+/** A motor run's outcome: the premium, the message, and what is left for the advisor. */
+function MotorRunResult(props: {
+  result: QuoteRunResultView | { error: string } | null;
+}): React.JSX.Element | null {
+  const { result } = props;
+  if (!result) return null;
+  if ('error' in result) {
+    return (
+      <p className="error" role="alert">
+        {result.error}
+      </p>
     );
-    setBusy(null);
+  }
+  const list = [...result.problems, ...(result.toDo ?? [])];
+  return (
+    <div role="status">
+      {result.premium && (
+        <p className="premium">
+          Premium (including GST): <strong>₹{result.premium.amount}</strong>
+        </p>
+      )}
+      <p className={result.outcome === 'ready' ? undefined : 'error'}>
+        {result.step ? `${result.step}: ` : ''}
+        {result.message}
+      </p>
+      {list.length > 0 && (
+        <ul>
+          {list.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Starts a motor run and keeps its result (a saved PDF brings the app's screens back). */
+function useMotorRun(): {
+  busy: boolean;
+  result: QuoteRunResultView | { error: string } | null;
+  run: (request: Parameters<typeof runQuote>[0]) => Promise<void>;
+} {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<QuoteRunResultView | { error: string } | null>(null);
+  const run = async (request: Parameters<typeof runQuote>[0]) => {
+    setBusy(true);
+    setResult(null);
+    const r = await runQuote(request).catch(() => null);
+    setBusy(false);
     setResult(r?.ok ? r.data : { error: r ? r.error.message : 'The quote could not be started.' });
     // A form kept for the advisor stays in front (Stop & make PDF); a saved PDF comes back here.
     if (r?.ok && r.data.pdf) showAppScreens();
   };
-  // New India: the Private Car and Two Wheeler forms, new vehicles (src/main/quotes/nia-motor.ts).
-  const newIndia =
-    !isInsurerPaused('new-india') &&
-    (vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler') &&
-    vehicle.condition === 'new';
-  const niaForm = vehicle.vehicleClass === 'private-car' ? 'Private Car' : 'Two Wheeler';
+  return { busy, result, run };
+}
+
+/** United India: its Motor Premium Calculator, filled for the vehicle (src/main/quotes/uiic-motor.ts). */
+function UiicMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Element {
+  const { busy, result, run } = useMotorRun();
   return (
-    <div className="quote-panel">
+    <>
       <p className="insurer-note">
         <strong>United India, motor (Package Policy).</strong> Sign in to United India and leave it
         on its home page. The app opens the Motor Premium Calculator, fills it for this vehicle and
         reads the premium.
       </p>
       <div className="insurer-actions">
-        <button type="button" disabled={busy !== null} onClick={() => void run('united-india')}>
-          {busy === 'united-india' ? 'Getting the premium…' : 'Get United India motor premium'}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void run({ product: 'motor', vehicleId: props.vehicle.id, insurerId: 'united-india' })
+          }
+        >
+          {busy ? 'Getting the premium…' : 'Get United India motor premium'}
         </button>
       </div>
-      {newIndia && (
-        <>
-          <p className="insurer-note">
-            <strong>New India, {niaForm}.</strong> Sign in to New India and leave it on its
-            dashboard. The app opens the {niaForm} quote form and fills the vehicle details; you
-            fill the policy holder and covers and press Calculate Premium.
-          </p>
-          <div className="insurer-actions">
-            <button type="button" disabled={busy !== null} onClick={() => void run('new-india')}>
-              {busy === 'new-india' ? 'Filling…' : 'Fill New India vehicle details'}
-            </button>
-          </div>
-        </>
-      )}
-      <HdfcMotorSection vehicle={vehicle} />
-      {iciciApi && <IciciApiMotorSection vehicle={vehicle} />}
-      <IciciMotorSection vehicle={vehicle} />
-      {!isInsurerPaused('go-digit') &&
-        (vehicle.vehicleClass === 'private-car' || vehicle.vehicleClass === 'two-wheeler') && (
-          <DigitMotorSection vehicle={vehicle} />
+      <MotorRunResult result={result} />
+    </>
+  );
+}
+
+/**
+ * New India: the motor products that fit the vehicle (MOTOR on its dashboard). The app opens the
+ * chosen form and fills what the vehicle gives: a new vehicle's details, or for a renewal the
+ * registration number (New India looks the vehicle up) and what the vehicle adds; Standalone CPA
+ * cover asks the owner-driver's date of birth. The advisor finishes the form and presses Calculate
+ * Premium; the app reads the premium.
+ */
+function NewIndiaMotorSection(props: {
+  vehicle: VehicleSummary;
+  product: NiaMotorProduct;
+}): React.JSX.Element {
+  const { vehicle, product: chosen } = props;
+  const [dob, setDob] = useState('');
+  const { busy, result, run } = useMotorRun();
+  const onRun = (nia: NiaMotorRun) =>
+    void run({ product: 'motor', vehicleId: vehicle.id, insurerId: 'new-india', nia });
+  const cpa = chosen === 'cpa';
+  const renewal = vehicle.condition === 'pre-owned';
+  const name = NIA_MOTOR_PRODUCT_NAMES[chosen];
+  const what = cpa
+    ? "fills the start date (tomorrow) and the owner-driver's date of birth"
+    : renewal
+      ? 'chooses Renew, enters the registration number for New India to look the vehicle up, and fills what the vehicle adds'
+      : 'fills the vehicle details';
+  return (
+    <>
+      <p className="insurer-note">
+        <strong>New India, motor.</strong> Sign in to New India and leave it on its dashboard. The
+        app opens the {name} quote form and {what}; you finish the form and press Calculate Premium,
+        and the app reads the premium.
+      </p>
+      <div className="insurer-actions">
+        {cpa && (
+          <label>
+            Owner-driver's date of birth{' '}
+            <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
+          </label>
         )}
-      {result && 'error' in result && (
-        <p className="error" role="alert">
-          {result.error}
-        </p>
-      )}
-      {result && 'outcome' in result && (
-        <div role="status">
-          {result.premium && (
-            <p className="premium">
-              Premium (including GST): <strong>₹{result.premium.amount}</strong>
-            </p>
-          )}
-          <p className={result.outcome === 'ready' ? undefined : 'error'}>
-            {result.step ? `${result.step}: ` : ''}
-            {result.message}
-          </p>
-          {result.problems.length > 0 && (
-            <ul>
-              {result.problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          )}
-          {result.toDo && result.toDo.length > 0 && (
-            <ul>
-              {result.toDo.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
+        <button
+          type="button"
+          disabled={busy || (cpa && dob === '')}
+          onClick={() =>
+            onRun(cpa ? { product: chosen, ownerDateOfBirth: dob } : { product: chosen })
+          }
+        >
+          {busy ? 'Filling…' : `Fill New India ${name}`}
+        </button>
+      </div>
+      <MotorRunResult result={result} />
+    </>
   );
 }
 
@@ -602,9 +759,10 @@ function HdfcMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Element
 }
 
 /**
- * Go Digit: Digit Plus's motor quick quote for a registered vehicle, by its registration number:
- * Digit fills the vehicle in itself (src/main/quotes/run-digit-motor.ts). A new vehicle is taken
- * to the form with Brand new vehicle chosen and handed to the advisor (not recorded further).
+ * Go Digit: Digit Plus's motor quick quote (src/main/quotes/run-digit-motor.ts). A registered
+ * vehicle by the registration number saved with it (Digit fills the vehicle in itself); a new one
+ * through the Brand new vehicle form, from the saved make, model, variant, chassis and engine
+ * numbers. What the vehicle lacks is left for the advisor, listed; the rest is filled.
  */
 function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Element {
   const { vehicle } = props;
@@ -624,7 +782,9 @@ function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Elemen
       vehicleId: vehicle.id,
       insurerId: 'go-digit',
       run: {
-        ...(!isNew && registrationNumber.trim() ? { registrationNumber } : {}),
+        ...(!isNew && registrationNumber.trim()
+          ? { registrationNumber: registrationNumber.trim() }
+          : {}),
         ...(pincode.trim() ? { pincode: pincode.trim() } : {}),
       },
     }).catch(() => null);
@@ -637,22 +797,25 @@ function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Elemen
       {isNew ? (
         <p className="insurer-note">
           <strong>Go Digit, motor (Brand new vehicle).</strong> Sign in to Go Digit. The app opens
-          Digit Plus&rsquo;s motor quote and chooses Brand new vehicle, then hands the form to you:
-          that form has not been recorded yet, so fill the vehicle there, press Get Quote, and press
-          Stop &amp; make PDF once the premium shows.
+          Digit Plus&rsquo;s motor quote, chooses Brand new vehicle and fills the brand, fuel,
+          variant, chassis and engine numbers and city saved with the vehicle. With all of them
+          there it presses Get Quote and reads the Final Premium; otherwise it lists what is left
+          for you to fill there (then press Get Quote, and Stop &amp; make PDF once the premium
+          shows).
         </p>
       ) : (
         <p className="insurer-note">
           <strong>Go Digit, motor (Digit Plus).</strong> Sign in to Go Digit. The app opens the
-          motor quote, enters the registration number and presses Search (Digit fills the vehicle
-          in), chooses the RTO city, fills the previous policy, presses Get Quote and reads the
-          Final Premium. It presses nothing past Get Quote.
+          motor quote, enters the saved registration number and presses Search (Digit fills the
+          vehicle in), chooses the RTO city, fills the previous policy, presses Get Quote and reads
+          the Final Premium. A detail not saved (RTO city, previous policy end) is left for you,
+          listed, and the rest filled. It presses nothing past Get Quote.
         </p>
       )}
       <div className="form-grid">
         {!isNew && (
           <label>
-            Registration number{' '}
+            Registration number (saved one used if blank){' '}
             <input
               value={registrationNumber}
               onChange={(e) => setRegistrationNumber(e.target.value)}
@@ -673,15 +836,11 @@ function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Elemen
         )}
       </div>
       <div className="insurer-actions">
-        <button
-          type="button"
-          disabled={busy || (!isNew && registrationNumber.trim() === '')}
-          onClick={() => void run()}
-        >
+        <button type="button" disabled={busy} onClick={() => void run()}>
           {busy
             ? 'Working on Digit Plus…'
             : isNew
-              ? 'Open Go Digit Brand new vehicle'
+              ? 'Fill Go Digit Brand new vehicle'
               : 'Get Go Digit premium'}
         </button>
       </div>
@@ -702,9 +861,81 @@ function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Elemen
             {result.step ? `${result.step}: ` : ''}
             {result.message}
           </p>
-          {result.problems.length > 0 && (
+          {[...result.problems, ...(result.toDo ?? [])].length > 0 && (
             <ul>
-              {result.problems.map((p) => (
+              {[...result.problems, ...(result.toDo ?? [])].map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Tata AIG: its motor products on its producer site (src/main/quotes/run-tata-motor.ts). Two
+ * Wheeler and Private Car start from the saved registration number (Tata looks the vehicle up);
+ * Standalone CPA opens its Plan Details. The advisor finishes the form and presses Tata's premium
+ * button; the app reads the premium.
+ */
+function TataMotorSection(props: {
+  vehicle: VehicleSummary;
+  product: TataMotorProduct;
+}): React.JSX.Element {
+  const { vehicle, product: chosen } = props;
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<QuoteRunResultView | { error: string } | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    const r = await runQuote({
+      product: 'tata-motor',
+      vehicleId: vehicle.id,
+      insurerId: 'tata-aig',
+      run: { product: chosen },
+    }).catch(() => null);
+    setBusy(false);
+    setResult(r?.ok ? r.data : { error: r ? r.error.message : 'The quote could not be started.' });
+    if (r?.ok && r.data.pdf) showAppScreens();
+  };
+  const name = TATA_MOTOR_PRODUCT_NAMES[chosen];
+  return (
+    <>
+      <p className="insurer-note">
+        <strong>Tata AIG, motor.</strong> Sign in to Tata AIG. The app opens its {name} form
+        {chosen === 'sacpa'
+          ? ' (Plan Details) for you to fill and proceed'
+          : ", enters the vehicle's saved registration number and presses Fetch, so Tata fills the vehicle in"}
+        ; you finish the form and press Tata&rsquo;s premium button, and the app reads the premium.
+        {vehicle.condition === 'new' &&
+          ' A new vehicle is offered Standalone CPA only (Tata’s new-vehicle form was not recorded).'}
+      </p>
+      <div className="insurer-actions">
+        <button type="button" disabled={busy} onClick={() => void run()}>
+          {busy ? 'Working on Tata AIG…' : `Fill Tata AIG ${name}`}
+        </button>
+      </div>
+      {result && 'error' in result && (
+        <p className="error" role="alert">
+          {result.error}
+        </p>
+      )}
+      {result && 'outcome' in result && (
+        <div role="status">
+          {result.premium && (
+            <p className="premium">
+              Premium: <strong>₹{result.premium.amount}</strong> &mdash; {result.premium.label}
+            </p>
+          )}
+          <p className={result.outcome === 'ready' ? undefined : 'error'}>
+            {result.step ? `${result.step}: ` : ''}
+            {result.message}
+          </p>
+          {[...result.problems, ...(result.toDo ?? [])].length > 0 && (
+            <ul>
+              {[...result.problems, ...(result.toDo ?? [])].map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>

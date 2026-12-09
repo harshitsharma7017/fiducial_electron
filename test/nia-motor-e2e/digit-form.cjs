@@ -5,7 +5,10 @@
 // (app-quick-quote-verification, Yes / No) and "Final Premium ₹ 2251.20" (#breakdown_amount).
 // Behaviour is chosen by the query: ?mode=direct (the premium shows after Yes), twice (Get Quote is
 // pressed again after Yes), late (the previous policy boxes appear only after Yes). What the page
-// was given is kept in sessionStorage 'fqf' for the harness. Contacts nothing.
+// was given is kept in sessionStorage 'fqf' for the harness. Brand new vehicle (recording
+// go-digit-2026-12-09T06-19-24-557Z): the number box becomes "RTO Code (Optional)", Search and the
+// previous policy go, and Vehicle Brand (make and model in one list), Fuel Type, Vehicle Variant,
+// Chassis Number (#chassisg) and Engine Number (#enginef) show. Contacts nothing.
 const BASE = { '2W': 1750.4, '2WTP': 1366.0, '4W': 2251.2, '4WTP': 3416.0 };
 
 function page() {
@@ -40,7 +43,13 @@ function page() {
       <input type="text" id="registrationNumber" name="registrationNumber">
       <button type="submit" name="Search" class="regSubmit">Search</button>
     </div>
-    <input type="text" id="vehicleBrand" name="vehicleBrand">
+    <input type="text" id="vehicleBrand" name="vehicleBrand" role="combobox" aria-owns="brandList">
+    <div id="newOnly" class="hidden">
+      <select id="fuelType" name="fuelType"></select>
+      <input type="text" id="vehicleVariant" name="vehicleVariant" role="combobox" aria-owns="variantList">
+      <input type="text" id="chassisg" name="chassisg">
+      <input type="text" id="enginef" name="enginef">
+    </div>
   </div>
   <div id="place" class="hidden">
     <input type="text" id="city" name="city" role="combobox" aria-owns="cityList">
@@ -62,7 +71,7 @@ function page() {
 </div>
 <app-footer><div id="message"></div><div><div><div><button type="submit" class="footer_btn" id="getQuote">Get Quote</button></div></div></div></app-footer>
 </app-motorinsurance-new></app-root>
-<div class="cdk-overlay-container"><div role="listbox" id="cityList"></div><div role="listbox" id="pinList"></div><div id="ncbPanel" role="listbox" class="mat-mdc-select-panel hidden"></div></div>
+<div class="cdk-overlay-container"><div role="listbox" id="brandList"></div><div role="listbox" id="variantList"></div><div role="listbox" id="cityList"></div><div role="listbox" id="pinList"></div><div id="ncbPanel" role="listbox" class="mat-mdc-select-panel hidden"></div></div>
 <script>
   const params = new URLSearchParams(location.search);
   const mode = params.get('mode') || 'direct';
@@ -85,10 +94,19 @@ function page() {
     if (t.id === 'vehilce_type') state.product = t.value;
     if (t.type === 'radio') state[t.name] = t.value;
     if (t.id === 'policyExpiryDate') state.expiry = t.value;
+    if (t.id === 'fuelType') state.fuel = t.value;
+    if (t.name === 'policyType') {
+      const isNew = t.value === 'N';
+      show('#newOnly', isNew);
+      show('#place', isNew);
+      show('button[name="Search"]', !isNew);
+    }
     save();
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'registrationNumber') state.registration = e.target.value;
+    if (e.target.id === 'chassisg') state.chassis = e.target.value;
+    if (e.target.id === 'enginef') state.engine = e.target.value;
     if (e.target.id === 'policyExpiryDate') state.expiry = e.target.value;
     save();
   });
@@ -104,23 +122,34 @@ function page() {
     }, 700);
   });
   // Angular Material autocomplete: the list it owns, drawn as the box is typed in.
-  const suggest = (box, list, all, key) => {
+  const suggest = (box, list, all, key, picked) => {
     const draw = () => {
       const typed = box.value.toLowerCase();
       list.innerHTML = '';
-      for (const item of all.filter((c) => c.toLowerCase().startsWith(typed))) {
+      for (const item of all().filter((c) => c.toLowerCase().includes(typed))) {
         const o = document.createElement('mat-option');
         o.setAttribute('role', 'option');
         o.textContent = item;
-        o.addEventListener('click', () => { box.value = item; state[key] = item; save(); list.innerHTML = ''; });
+        o.addEventListener('click', () => { box.value = item; state[key] = item; save(); list.innerHTML = ''; if (picked) picked(item); });
         list.appendChild(o);
       }
     };
     box.addEventListener('input', draw);
     box.addEventListener('keydown', draw);
+    // Angular Material closes the list when the box loses focus.
+    box.addEventListener('blur', () => setTimeout(() => { list.innerHTML = ''; }, 200));
   };
-  suggest($('#city'), $('#cityList'), ['Pune', 'Pune Rural', 'Mumbai', 'Shamli'], 'city');
-  suggest($('#pincode'), $('#pinList'), ['411001', '411002'], 'pincode');
+  suggest($('#city'), $('#cityList'), () => ['Pune', 'Pune Rural', 'Mumbai', 'Shamli'], 'city');
+  suggest($('#pincode'), $('#pinList'), () => ['411001', '411002'], 'pincode');
+  // Brand new vehicle: brands listed with their models; the fuels and variants follow the brand.
+  const BRANDS = { 'Maruti Suzuki Swift': ['Petrol', 'CNG'], 'Maruti Suzuki Baleno': ['Petrol'], 'Maruthisan Pvt Ltd Ms 3.0': ['Electric'] };
+  const VARIANTS = { 'Maruti Suzuki Swift': ['LXI 1197', 'VXI 1197', 'ZXI 1197'], 'Maruti Suzuki Baleno': ['Alpha 1197'], 'Maruthisan Pvt Ltd Ms 3.0': ['72V 40AH Electric 68'] };
+  const isNew = () => checked('policyType') === 'N';
+  suggest($('#vehicleBrand'), $('#brandList'), () => (isNew() ? Object.keys(BRANDS) : []), 'brand', (b) => {
+    $('#fuelType').innerHTML = BRANDS[b].map((f) => '<option value="' + f[0] + '">' + f + '</option>').join('');
+    state.fuel = $('#fuelType').value; save();
+  });
+  suggest($('#vehicleVariant'), $('#variantList'), () => VARIANTS[state.brand] || [], 'variant');
   // Angular Material mat-select: its panel in the overlay while open.
   const ncb = $('#ncb');
   ncb.addEventListener('click', () => {
@@ -143,7 +172,11 @@ function page() {
   });
   const quote = () => {
     const expiry = $('#policyExpiryDate').value;
-    if (!expiry) { $('#message').textContent = 'Please enter policy expiry date'; return; }
+    if (isNew()) {
+      if (!state.brand || !state.variant || !$('#chassisg').value || !$('#enginef').value || !state.city) {
+        $('#message').textContent = 'Please enter chassis number'; return;
+      }
+    } else if (!expiry) { $('#message').textContent = 'Please enter policy expiry date'; return; }
     const n = Number(ncb.innerText.trim()) || 0;
     const amount = (BASE[state.product || '2W'] - n * 10).toFixed(2);
     state.premium = Number(amount); save();

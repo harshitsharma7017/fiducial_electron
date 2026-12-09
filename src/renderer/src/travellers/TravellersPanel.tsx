@@ -16,7 +16,7 @@ import type { MenuEntry } from '../ui/Menu';
 import { RecordPage, type RecordItem } from '../ui/RecordPage';
 import { toast } from '../ui/toast';
 import { QuoteWorkspace, type QuoteOption } from '../quote/QuoteWorkspace';
-import { isInsurerNamePaused } from '../../../shared/insurers/availability';
+import { isInsurerNamePaused, isProductRemoved } from '../../../shared/insurers/availability';
 import type { Gender, MaritalStatus } from '../../../shared/contracts/client';
 import { OMP_FORMS, type OmpForm, type TravelOccupation } from '../../../shared/contracts/travel';
 import {
@@ -390,7 +390,7 @@ export function TravellersPanel(): React.JSX.Element | null {
 }
 
 /** What a travel client can be filled into, by insurer (the list's actions, in its order). */
-/** (Paused insurers' are left out: shared/insurers/availability.ts.) */
+/** (Paused insurers' and removed products are left out: shared/insurers/availability.ts.) */
 const TRAVEL_OPTIONS: QuoteOption[] = [
   ...PROPOSALS.map((p) => ({
     key: p.key,
@@ -422,7 +422,7 @@ const TRAVEL_OPTIONS: QuoteOption[] = [
     label: 'Student Medical Travel premium (NYSA)',
     description: 'Fills NYSA’s health site; you pick the plan if ICICI asks',
   },
-].filter((o) => !isInsurerNamePaused(o.insurer));
+].filter((o) => !isInsurerNamePaused(o.insurer) && !isProductRemoved(o.key));
 
 function TravellerForm(props: {
   draft: Draft;

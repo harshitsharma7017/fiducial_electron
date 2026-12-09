@@ -252,9 +252,73 @@ It never presses **Save & Calculate Premium** (that saves a quote on New India) 
 A member the form does not take (a son on Asha Kiran, parents-in-law outside Arogya Sanjeevani) is
 refused with the reason.
 
-**Verified:** against local copies of five of the forms (Arogya Sanjeevani, Jan Arogya Bima,
-Premier Mediclaim, Cancer Guard, New India Mediclaim) and the dashboard
-(`npm run test:nia -- health`). **Not yet run on the live portal.**
+**Yuva Bharat and TOP-UP Mediclaim, filled in full (9 December 2026).** From the recording
+`new-india-2026-12-09T07-07-13-623Z`, in which the advisor filled both forms. What they ask beyond
+the client record comes from the client's saved choices (blank: left for the advisor, listed):
+- **Yuva Bharat:** the payment frequency tile (Yearly, Half yearly, Quarterly, Monthly, under
+  Policy Period); in Basic Information the INDIVIDUAL / FLOATER tile (by the client's cover type),
+  ZONE-1 / ZONE-2 and BASIC / GOLD / PLATINUM; the sum insured (floater in Basic Information, or the
+  proposer's `#proposerSumInsured`); the proposer's Blood Pressure (up to 120/80, up to 139/89,
+  above), Diabetic (HbA1c up to 6.4% or above), height and weight (sliders) and whether
+  hospitalised. Other members' health details are listed for the advisor.
+- **TOP-UP Mediclaim:** the INDIVIDUAL / FLOATER tile; the threshold limit (₹5 or 8 lakh) and the
+  sum insured (₹5, 10 or 15 lakh), in Basic Information on floater cover (`#thresholdLimit`,
+  `#propSumInsured`) or on the proposer on individual cover (`#propThresholdLimit`,
+  `#propSumInsured`). Other members' threshold limits are listed for the advisor.
+- Dates of birth are typed; where New India's box does not keep a typed date, the app picks it in
+  New India's calendar (the advisor used the calendar in the recording).
+- Left to the advisor, as on every form: New India's terms box and **Save & Calculate Premium**
+  (pressed in the recording; the app never presses it). The app then reads the premium (Stop &
+  make PDF).
+- The premium is read from New India's **Premium Details** box: "Estimated Premium (Excluding
+  GST)". Before 9 December 2026 the app did not know this caption, so Stop & make PDF found no
+  premium.
+
+**Only New India Mediclaim and Yuva Bharat offered (9 December 2026).** The request: "for New
+India Assurance all motor quotes; in health only New India Mediclaim and Yuva Bharat; remove all
+others". So:
+- the health panel and Compare quotes list only these two (`NIA_HEALTH_OFFERED` in
+  `src/shared/insurers/nia-health.ts`). A run of any other New India health policy is refused;
+- New India's Personal Accident (health clients) and overseas travel (travellers) are hidden from
+  the quote lists, and their PA choices from the client's Additional details. Their runs are
+  refused too (`REMOVED_PRODUCTS` in `src/shared/insurers/availability.ts`);
+- all eight New India motor forms stay;
+- nothing is deleted. The other forms' automation and tests stay. To bring a policy or product
+  back, add it to `NIA_HEALTH_OFFERED` or take it out of `REMOVED_PRODUCTS`.
+
+**Saved with the client (9 December 2026).** The request: "all the additional details should be
+saved in client for both health quotes of New India". Every choice the two forms ask is saved in
+Edit client → Additional details → New India, and the quote panel asks only the policy:
+- the zone, shared by both policies;
+- for New India Mediclaim: the plan and the previous New India policy;
+- for Yuva Bharat: the plan type, the payment frequency, and the proposer's height, weight, blood
+  pressure, HbA1c and hospitalisation.
+
+Compare quotes uses the same saved choices. A choice never saved takes the panel's old default:
+Basic, no previous policy, yearly. The zone and the proposer's health answers are never assumed;
+unsaved, they are left for the advisor and listed.
+
+**New India Mediclaim, filled in full (9 December 2026).** From the recording
+`new-india-2026-12-09T07-36-47-230Z`, in which the advisor filled the form for self, spouse and a
+parent. The form has changed since November. From the client's saved choices (blank: left for the
+advisor, listed):
+- "Do you have a previous NIA Health Policy?" sits above the sections. It is set to **No** by
+  default; on **Yes** the previous policy's details are listed for the advisor.
+- The **plan** is a BASIC / UPLIFT tile in each member's row. Basic is the default. The app clicks
+  the proposer's tile before the date of birth, as recorded. The other rows show the same tiles,
+  which a click by text cannot tell apart, so the other members' plan is listed for the advisor.
+- The **zone** is a ZONE1 / ZONE2 tile in Basic Information (Zone 2: the rest of India).
+- The **policy period** is now a tile ("1 Year", "2 Years", "3 Years"); the radios behind it are
+  hidden. 1 year is New India's default, and 2 or 3 years come from the client's tenure.
+- Each member's sum insured (₹1 to 15 lakh) is filled on individual cover. Dates of birth fall back
+  to New India's calendar.
+- Left to the advisor: New India's terms box and **Save & Calculate Premium** (pressed in the
+  recording; the app never presses it), and each child's dependent type.
+
+**Verified:** against local copies of seven of the forms (Arogya Sanjeevani, Jan Arogya Bima,
+Premier Mediclaim, Cancer Guard, New India Mediclaim (as recorded on 9 December), Yuva Bharat,
+TOP-UP Mediclaim) and the dashboard (`npm run test:nia -- health`, 12 checks). **Not yet run on
+the live portal.**
 
 ## New India: overseas travel quote forms (filled, never calculated)
 
@@ -1176,7 +1240,7 @@ of them (in the page's order) as its premium, and the comparison uses it. The re
 the PDF is what they saw. Cancel keeps the form as it was.
 
 **Compare quotes for a vehicle** (26 November 2026): the Compare quotes page has tabs for a health client, a vehicle and a travel client. For a
-vehicle: United India and New India (motor forms; New India's for new private cars and two-wheelers only), HDFC ERGO (PIE),
+vehicle: United India and New India (motor forms; New India's eight motor forms, by vehicle; Standalone CPA cover from the vehicle's own panel), HDFC ERGO (PIE),
 ICICI Lombard (NYSA, renewals; its partner API once set up). What the motor forms ask beyond the saved vehicle
 (registration number, RTO city, the previous policy for a renewal, the owner's name, email and mobile for PIE, the cover,
 ICICI's IDV) comes from the vehicle's Additional details (its quote details), read again when Run is pressed: the page
@@ -1255,7 +1319,9 @@ were reset (`quote.reset`). Code: `resetAll` in `src/main/quotes/service.ts`, `c
 6. Get Quote; Digit's "Please verify Vehicle Registration Number, Vehicle Brand And Vehicle Variant. Do you want to proceed?" is answered Yes; Get Quote again if Digit still asks.
 7. The Final Premium is read (with the IDV Digit applied). Nothing past it is pressed: below the premium Digit asks for the proposal, KYC and payment.
 
-Needed on the vehicle: the registration number, the RTO city and the previous policy's end date (Additional details). A brand new vehicle gets Brand new vehicle chosen and its form handed over (that form was not recorded); a Bharat series number and commercial vehicles are refused. A step Digit does not take hands the form over: finish it on Digit Plus, then press Stop & make PDF. Checked against a local copy of the page: `npm run test:nia -- digit`.
+**Brand new vehicle** (recording go-digit-2026-12-09T06-19-24-557Z). Brand new vehicle and owner Individual, then: RTO Code (Optional, the same `#registrationNumber` box), from a number saved with the vehicle ("MH12" of MH12AB1234); Vehicle Brand, a list naming make and model together ("Maruthisan Pvt Ltd Ms 3.0"), found by typing the saved make and choosing the entry containing make and model; Fuel Type (Digit lists only the brand's fuels); Vehicle Variant, from its list; Chassis Number (`#chassisg`) and Engine Number (`#enginef`); City and pincode as above. Then Get Quote, Yes and the Final Premium, as for a registered vehicle.
+
+**What is saved decides how far it goes (9 December 2026).** A registered vehicle is searched by the number typed for the run, else the one saved in its Additional details. Nothing the vehicle lacks is refused any more: a missing RTO city, previous policy end, make, model, variant, chassis or engine number (or a city or variant Digit does not list) is skipped and listed for the advisor, everything else is filled, and the form is handed over **without** pressing Get Quote. The advisor fills what is listed, presses Get Quote, then Stop & make PDF. With no registration number at all, or a Bharat series number (its form was not recorded), the product and policy type are chosen and the form handed over at the number. Only commercial vehicles are refused. A step that moves the form along (product type, Search, Get Quote) and is not taken also hands the form over. Checked against a local copy of the page: `npm run test:nia -- digit`.
 
 ## Royal Sundaram and Tata AIG: sign-in (8 December 2026)
 
@@ -1273,3 +1339,86 @@ Checked:
 - the save dialogs in the renderer (11 of 11).
 
 Not checked yet: a real sign-in with Fiducial's details.
+
+## Royal Sundaram: opens in the normal browser (9 December 2026)
+
+Royal Sundaram's firewall (Akamai) answers the app's own browser with "Access Denied", while
+Chrome on the same computer and network shows the sign-in page. Royal Sundaram therefore opens in
+the advisor's normal browser (`openInBrowser` in the registry, `automation: 'manual'`): the card
+reads "Open in browser", the app opens the registry's own sign-in address and nothing else, saves no
+sign-in for it, and neither fills nor reads the page. The app does not disguise its browser to get
+past the firewall. Filling it in the app's window (user ID first, then the password after Sign In;
+the agent's `usernameFirst` path, still covered by `run.mjs stepped`) can come back if Royal
+Sundaram allows the app.
+
+## New India: all eight motor forms (8 December 2026)
+
+From the recording `new-india-2026-12-08T06-40-23-972Z` (every motor product opened from the
+dashboard; a Two Wheeler renewal looked up; a Standalone CPA cover quote to its premium). The
+vehicle's quote panel offers the New India products that fit the vehicle
+(`niaMotorProductsFor`, `src/shared/insurers/nia-motor.ts`); Compare quotes offers the same, except
+Standalone CPA cover (it asks the owner-driver's date of birth).
+
+| Product (tile) | Offered for | What the app fills |
+| --- | --- | --- |
+| Private Car, Two Wheeler | that class, new or renewal | new: vehicle details; renewal: see below |
+| Pay As You Drive Policy for PC | private cars, new or renewal | as Private Car; odometer, photo and driving slab are left to the advisor |
+| Commercial Vehicle | goods-carrying classes only (the only kind recorded), new or renewal | new: carrier type, goods body, year, make/model/variant, numbers, first purchase, CV zone, GVW, invoice, IDV, colour, NCB 0%, fuel |
+| Standalone OD for Motor PC / TW, Pay As You Drive Policy for SS | renewals only (their forms offer only Renew) | existing-policy question answered No (as recorded), then the renewal below |
+| Standalone CPA cover | every vehicle | start date tomorrow, the owner's date of birth (entered for the run), disability No |
+
+A renewal: Renew existing policy; the registration number in New India's four boxes (state, RTO,
+series, number: a BH-series number is refused); Submit; New India looks the vehicle up and shows
+"Please check and confirm your Variant", which the app answers OK. Any other alert (recorded:
+"There is a mismatch in vehicle type and product selected") ends the run with its text. Then, each
+optional (a box New India locked is left as it is): first purchase date, zone, colour, previous NCB
+(Yes when no claim and a bonus is saved; the percentage is left), previous insurer (New India's
+name for the one saved, when exactly one fits), previous policy expiry, and the IDV last.
+
+"SS" is New India's own name; the app offers it for private-car renewals, and New India's own check
+answers a vehicle that does not fit it.
+
+The app never presses Calculate Premium, Save & Continue or Approve & Pay: the advisor finishes the
+form and presses Calculate Premium, and the app reads the premium ("Net Premium" on CPA).
+
+A change for every insurer: a button found by its text is now the innermost match, since New
+India wraps its alert's OK button in a link and a click on the link does not reach the button.
+
+Checked:
+- unit tests `test/nia-motor-plan.test.ts` (17);
+- `npm run test:nia` on local copies of the forms: new car and two-wheeler, a model not
+  suggested, New India's alert, a Two Wheeler renewal, Standalone OD TW, the mismatch alert and
+  Standalone CPA cover (9 of 9).
+
+Not checked yet: a live run on New India. Not recorded, so left to the advisor: passenger and other
+commercial vehicles, New India's NCB percentage after Yes, and the previous policy number and
+address.
+
+**9 December 2026** (recording `new-india-2026-12-09T07-03-01-108Z`). Two changes on New India's side, handled:
+
+- After MOTOR is clicked, the dashboard shows a notice, "Alert · Dear User , Now You can offer RAK (Raasta Aapatti Kavach) Policy …", with OK. The app presses OK on an alert addressed "Dear User" (and only that), before and after clicking MOTOR and while the form opens. This is in the shared dashboard opener, so the health, travel and other New India forms answer it too.
+- After "Buy insurance for a new car", the Vehicle Details section stays closed (its header reads "Vehicle Details 15", the boxes left) until its header is clicked. The app waits 3 seconds for the boxes, then clicks the header only if they are still hidden (a click on an open section would close it). It does the same after a renewal's lookup. Before this the run waited for the Make box and stopped at "Vehicle Details".
+
+## Tata AIG: motor products (9 December 2026)
+
+From the recording `tata-aig-2026-12-09T06-12-17-809Z` (Motor, "5 Products"; three opened). The
+product tiles' clicks were not recorded, so each run opens the product's page by its address in
+Tata AIG's signed-in tab (`TATA_MOTOR_URLS`, `src/shared/insurers/tata.ts`; run in
+`src/main/quotes/run-tata-motor.ts`). The vehicle's panel and Compare quotes offer:
+
+| Product | Offered for | What the app does |
+| --- | --- | --- |
+| Two Wheeler | registered two-wheelers | the saved registration number in Tata's four boxes, Fetch vehicle details (Tata fills the vehicle in from Vahan), then hands over: the advisor checks the pincode, previous policy and start date and presses Get IDV and Premium; the app reads "Policy Premium" |
+| Private Car | registered private cars | the registration number and Fetch Details; Tata's answer is passed on (recorded: "Invalid vehicle class, please check your registration no."); the rest was not recorded and is the advisor's |
+| Standalone CPA | every vehicle | opens Plan Details (its defaults as recorded) for the advisor |
+
+The app presses only Tata's look-ups (Fetch vehicle details, Fetch Details). It never presses Get
+IDV and Premium, Proceed or Next: Standalone CPA's Proceed creates a quote on Tata's side and asks
+for the customer, nominee and vehicle (a proposal). New vehicles ("I don't have a registration
+number") and Bharat series numbers were not recorded and are refused before anything is touched;
+the two products not opened in the recording are not offered.
+
+`hasText` gained `anywhere` (any shown element, for Tata's toasts).
+
+Checked: unit tests `test/tata-motor.test.ts` (4); `npm run test:nia -- tata` on local copies of
+the three pages (6 of 6). Not checked yet: a live run on Tata AIG.
