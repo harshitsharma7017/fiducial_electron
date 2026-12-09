@@ -4,44 +4,66 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fiducial Quote Fetcher</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M9 10h14M9 16h9M9 22h5' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <meta
       name="description"
-      content="Fills each insurer's quote form from a saved client record and reads the premium back. For Mac and Windows."
+      content="Automatically fills insurer quote forms using saved client records and retrieves premium information. For macOS and Windows."
     />
-    <!-- Page design follows the unslop skill by Damir Sokolovsky (@heydamir), CC BY 4.0. -->
+    <!-- Design follows the unslop skill by Damir Sokolovsky (@heydamir), CC BY 4.0. -->
     <style>
       :root {
-        --bg: #f7f4ee;
-        --card: #fdfbf7;
-        --raised: #efe9df;
-        --ink: #1f1b16;
-        --ink-2: #5e554a;
-        --ink-3: #6f665a;
-        --line: rgba(31, 27, 22, 0.1);
-        --accent: #1f5a45;
-        --accent-ink: #ffffff;
+        --bg: #f7f8fa;
+        --card: #ffffff;
+        --raised: #eef1f5;
+        --ink: #0f172a;
+        --ink-2: #475569;
+        --ink-3: #64748b;
+        --line: rgba(15, 23, 42, 0.09);
+        --accent: #1f5eff;
+        --accent-press: #174ad1;
         --ease: cubic-bezier(0.22, 1, 0.36, 1);
-        --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-        --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        /* dark app window */
+        --d-bg: #0b0d14;
+        --d-card: #11141c;
+        --d-raised: #1a1e28;
+        --d-line: rgba(238, 240, 245, 0.08);
+        --d-ink: #eef0f5;
+        --d-ink-2: #a3a9b8;
+        --d-ink-3: #8a91a4;
       }
       * {
         box-sizing: border-box;
+      }
+      html {
+        scroll-padding-top: 24px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
       }
       body {
         margin: 0;
         background: var(--bg);
         color: var(--ink);
-        font: 400 15px/22px var(--sans);
+        font: 400 15px/24px var(--sans);
         -webkit-font-smoothing: antialiased;
       }
       a {
         color: inherit;
       }
+      svg {
+        display: block;
+      }
       :focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;
-        border-radius: 4px;
+        border-radius: 6px;
       }
       .wrap {
         max-width: 1120px;
@@ -56,28 +78,61 @@
         align-items: center;
         justify-content: space-between;
       }
-      .logo {
-        font: 500 16px/1 var(--sans);
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 500;
         text-decoration: none;
       }
-      nav a.link {
+      .mark {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: var(--ink);
+        display: grid;
+        place-items: center;
+      }
+      .navlinks {
+        display: flex;
+        gap: 24px;
         font-size: 14px;
+      }
+      .navlinks a {
         color: var(--ink-2);
         text-decoration: none;
         transition: color 150ms var(--ease);
       }
-      nav a.link:hover {
+      .navlinks a:hover {
         color: var(--ink);
       }
 
       /* Hero */
       .hero {
         padding: 64px 0 48px;
-        max-width: 720px;
+        max-width: 760px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--card);
+        font: 400 12px/16px var(--mono);
+        color: var(--ink-2);
+      }
+      .live {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
       }
       h1 {
-        margin: 0;
-        font: 400 56px/1.05 var(--serif);
+        margin: 24px 0 0;
+        font: 500 56px/1.04 var(--sans);
         letter-spacing: -0.03em;
       }
       .sub {
@@ -97,22 +152,33 @@
       .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
+        gap: 10px;
         height: 48px;
         padding: 0 20px;
+        border: 0;
         border-radius: 10px;
         background: var(--accent);
-        color: var(--accent-ink);
-        font-weight: 500;
+        color: #fff;
+        font: 500 15px/1 var(--sans);
         text-decoration: none;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        cursor: pointer;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          0 1px 2px rgba(15, 23, 42, 0.12);
         transition:
           background-color 150ms var(--ease),
-          transform 150ms var(--ease);
+          transform 150ms var(--ease),
+          box-shadow 150ms var(--ease);
       }
       .btn:hover {
-        background: #184a39;
+        background: #2f6bff;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          0 4px 12px rgba(31, 94, 255, 0.28);
       }
       .btn:active {
+        background: var(--accent-press);
         transform: scale(0.98);
       }
       .btn[hidden] {
@@ -126,49 +192,74 @@
       .quiet:hover {
         color: var(--ink);
       }
+      .quiet[hidden] {
+        display: none;
+      }
       .meta {
         margin: 16px 0 0;
         font: 400 12px/16px var(--mono);
         color: var(--ink-3);
       }
 
-      /* Product preview: one quote run, sample data */
-      .window {
-        margin-top: 16px;
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 16px 16px 0 0;
-        border-bottom: 0;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+      /* Dark app window: one quote run */
+      .win {
+        background: var(--d-bg);
+        color: var(--d-ink);
+        border-radius: 16px;
+        border: 1px solid rgba(15, 23, 42, 0.5);
+        box-shadow:
+          0 24px 48px rgba(15, 23, 42, 0.16),
+          0 2px 6px rgba(15, 23, 42, 0.12);
         overflow: hidden;
       }
-      .titlebar {
+      .win-bar {
         height: 40px;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         padding: 0 16px;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--d-line);
         font: 400 12px/16px var(--mono);
-        color: var(--ink-3);
+        color: var(--d-ink-3);
+      }
+      .win-bar b {
+        font-weight: 400;
+        color: var(--d-ink-2);
       }
       .run {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        min-height: 320px;
       }
       .col {
         min-width: 0;
         padding: 24px;
-        border-right: 1px solid var(--line);
+        border-right: 1px solid var(--d-line);
+        min-height: 320px;
       }
       .col:last-child {
         border-right: 0;
-        background: var(--bg);
+        background: var(--d-card);
       }
       .step {
-        font: 400 12px/16px var(--mono);
-        color: var(--ink-3);
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin: 0 0 16px;
+        font: 400 12px/16px var(--mono);
+        color: var(--d-ink-3);
+      }
+      .step i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--d-ink-3);
+        transition: background-color 300ms var(--ease);
+      }
+      .col.on .step {
+        color: var(--d-ink-2);
+      }
+      .col.on .step i {
+        background: #5b8cff;
       }
       dl {
         margin: 0;
@@ -176,166 +267,406 @@
       .row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 16px;
         height: 36px;
-        align-items: center;
-        border-bottom: 1px solid var(--line);
+        border-bottom: 1px solid var(--d-line);
       }
       .row:last-child {
         border-bottom: 0;
       }
       dt {
-        color: var(--ink-2);
         font-size: 13px;
+        color: var(--d-ink-3);
       }
       dd {
         margin: 0;
         font-variant-numeric: tabular-nums;
       }
       .field {
-        height: 36px;
         display: flex;
         align-items: center;
-        padding: 0 12px;
+        height: 36px;
         margin-bottom: 8px;
-        border: 1px solid var(--line);
+        padding: 0 12px;
+        border: 1px solid var(--d-line);
         border-radius: 8px;
-        background: #fff;
+        background: var(--d-card);
         font-variant-numeric: tabular-nums;
+        transition: border-color 200ms var(--ease);
       }
       .field small {
         flex: 0 0 96px;
         font-size: 12px;
-        color: var(--ink-3);
+        color: var(--d-ink-3);
       }
-      .premium-label {
+      .field .v {
+        min-height: 20px;
+      }
+      .field.typing {
+        border-color: rgba(91, 140, 255, 0.6);
+      }
+      .p-label {
         font-size: 13px;
-        color: var(--ink-2);
+        color: var(--d-ink-3);
       }
       .premium {
         margin: 8px 0 4px;
-        font: 400 40px/1 var(--serif);
-        letter-spacing: -0.02em;
-        color: var(--accent);
+        font: 500 44px/1 var(--sans);
+        letter-spacing: -0.03em;
         font-variant-numeric: tabular-nums;
       }
       .handoff {
         display: flex;
         gap: 12px;
-        align-items: flex-start;
         margin-top: 24px;
         padding: 12px;
-        border: 1px solid var(--line);
+        border: 1px solid var(--d-line);
         border-radius: 8px;
-        background: var(--card);
+        background: var(--d-raised);
         font-size: 13px;
         line-height: 20px;
-        color: var(--ink-2);
+        color: var(--d-ink-2);
       }
-      .dot {
+      .handoff i {
         flex: 0 0 8px;
         height: 8px;
         margin-top: 6px;
         border-radius: 50%;
-        background: var(--accent);
+        background: #5b8cff;
       }
 
-      /* Sections below the first screen */
+      /* Sections */
       section {
-        padding: 80px 0 0;
+        padding: 96px 0 0;
+      }
+      .eyebrow {
+        margin: 0 0 12px;
+        font: 400 12px/16px var(--mono);
+        color: var(--accent);
       }
       h2 {
-        margin: 0 0 8px;
-        font: 400 32px/1.15 var(--serif);
-        letter-spacing: -0.02em;
+        margin: 0 0 12px;
+        font: 500 36px/1.15 var(--sans);
+        letter-spacing: -0.03em;
       }
       .lede {
         margin: 0 0 32px;
-        max-width: 36rem;
+        max-width: 38rem;
         color: var(--ink-2);
       }
-      .downloads {
+
+      /* Downloads: one panel, three platforms */
+      .dl {
         display: grid;
-        gap: 0;
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         overflow: hidden;
       }
-      .downloads a {
+      .item {
+        position: relative;
         display: flex;
-        justify-content: space-between;
-        gap: 16px;
-        height: 56px;
+        flex-direction: column;
+        padding: 24px;
+        border-right: 1px solid var(--line);
+        transition: background-color 200ms var(--ease);
+      }
+      .item:last-child {
+        border-right: 0;
+      }
+      .item:hover {
+        background: #fbfcfd;
+      }
+      .item.here::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 2px;
+        background: var(--accent);
+      }
+      .item-head {
+        display: flex;
         align-items: center;
-        padding: 0 20px;
-        text-decoration: none;
-        border-bottom: 1px solid var(--line);
-        transition: background-color 150ms var(--ease);
+        justify-content: space-between;
+        height: 24px;
+        color: var(--ink);
       }
-      .downloads a:last-child {
-        border-bottom: 0;
+      .tag {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        font: 400 12px/16px var(--mono);
+        color: var(--accent);
       }
-      .downloads a:hover {
-        background: var(--raised);
+      .item.here .tag,
+      .item.mac .tag {
+        display: inline-flex;
       }
-      .downloads span {
+      .tag i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+      }
+      .item h3 {
+        margin: 20px 0 4px;
+        font-size: 17px;
+        line-height: 24px;
+        font-weight: 500;
+      }
+      .item .for {
+        margin: 0;
+        font-size: 14px;
+        line-height: 20px;
+        color: var(--ink-2);
+      }
+      .item .file {
+        margin: 16px 0 24px;
         font: 400 12px/16px var(--mono);
         color: var(--ink-3);
       }
-      .steps {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 24px;
-      }
-      .steps > div {
-        padding: 24px;
+      .item .btn {
+        margin-top: auto;
+        height: 44px;
+        width: 100%;
         background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        color: var(--ink);
+        box-shadow:
+          inset 0 0 0 1px rgba(15, 23, 42, 0.14),
+          0 1px 2px rgba(15, 23, 42, 0.04);
       }
-      h3 {
-        margin: 0 0 12px;
-        font-size: 15px;
-        font-weight: 500;
-      }
-      ol {
-        margin: 0;
-        padding-left: 20px;
-        color: var(--ink-2);
-      }
-      li {
-        margin: 8px 0;
-      }
-      code {
-        font: 400 12px/16px var(--mono);
+      .item .btn:hover {
         background: var(--raised);
-        padding: 2px 6px;
-        border-radius: 4px;
-        word-break: break-all;
+        box-shadow:
+          inset 0 0 0 1px rgba(15, 23, 42, 0.2),
+          0 1px 2px rgba(15, 23, 42, 0.06);
       }
-      footer {
-        padding: 80px 0 48px;
+      .item.here .btn {
+        background: var(--accent);
+        color: #fff;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          0 1px 2px rgba(15, 23, 42, 0.12);
+      }
+      .item.here .btn:hover {
+        background: #2f6bff;
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.18),
+          0 4px 12px rgba(31, 94, 255, 0.28);
+      }
+      .btn.busy {
+        pointer-events: none;
+        opacity: 0.8;
+      }
+      .dl-note {
+        margin: 16px 0 0;
         font-size: 13px;
+        line-height: 20px;
         color: var(--ink-3);
       }
 
-      @media (max-width: 800px) {
+      /* Security notice */
+      .notice {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 40px;
+        padding: 20px 24px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+      }
+      .notice svg {
+        flex: none;
+        margin-top: 2px;
+        color: var(--accent);
+      }
+      .notice h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .notice p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 14px;
+        line-height: 22px;
+      }
+
+      /* Install guide */
+      .guide {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 48px;
+      }
+      .plat {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 24px;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      ol {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        counter-reset: s;
+      }
+      li {
+        position: relative;
+        padding: 0 0 28px 44px;
+        color: var(--ink-2);
+        counter-increment: s;
+      }
+      li:last-child {
+        padding-bottom: 0;
+      }
+      li::before {
+        content: counter(s);
+        position: absolute;
+        left: 0;
+        top: -2px;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        background: var(--card);
+        font: 400 12px/1 var(--mono);
+        color: var(--ink);
+      }
+      li::after {
+        content: '';
+        position: absolute;
+        left: 13.5px;
+        top: 34px;
+        bottom: 6px;
+        width: 1px;
+        background: var(--line);
+      }
+      li:last-child::after {
+        display: none;
+      }
+      li b {
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .code {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin: 12px 0 0;
+        padding: 12px 12px 12px 16px;
+        border-radius: 10px;
+        background: var(--d-bg);
+        color: var(--d-ink);
+      }
+      .code code {
+        flex: 1;
+        min-width: 0;
+        font: 400 13px/20px var(--mono);
+        overflow-wrap: anywhere;
+      }
+      .code code::before {
+        content: '$ ';
+        color: var(--d-ink-3);
+      }
+      .copy {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--d-line);
+        border-radius: 6px;
+        background: var(--d-raised);
+        color: var(--d-ink-2);
+        font: 400 12px/1 var(--mono);
+        cursor: pointer;
+        transition:
+          color 150ms var(--ease),
+          border-color 150ms var(--ease);
+      }
+      .copy:hover {
+        color: var(--d-ink);
+        border-color: rgba(238, 240, 245, 0.2);
+      }
+      .copy.ok {
+        color: #86e0b0;
+      }
+
+      footer {
+        padding: 96px 0 48px;
+        font-size: 13px;
+        color: var(--ink-3);
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+
+      /* Motion, only when the visitor allows it and the script runs */
+      html.anim .hero > *,
+      html.anim .win,
+      html.anim .reveal {
+        opacity: 0;
+        transform: translateY(12px);
+        transition:
+          opacity 480ms var(--ease) calc(var(--i, 0) * 60ms),
+          transform 480ms var(--ease) calc(var(--i, 0) * 60ms);
+      }
+      html.anim .in,
+      html.anim .hero.in > * {
+        opacity: 1;
+        transform: none;
+      }
+
+      @media (max-width: 860px) {
         h1 {
           font-size: 40px;
         }
-        .hero {
-          padding-top: 48px;
+        h2 {
+          font-size: 30px;
         }
-        .run {
+        .hero {
+          padding-top: 40px;
+        }
+        section {
+          padding-top: 72px;
+        }
+        .run,
+        .dl,
+        .guide {
           grid-template-columns: minmax(0, 1fr);
         }
         .col {
+          min-height: 0;
+          border-right: 0;
+          border-bottom: 1px solid var(--d-line);
+        }
+        .item {
           border-right: 0;
           border-bottom: 1px solid var(--line);
         }
-        .steps {
-          grid-template-columns: 1fr;
+        .item:last-child {
+          border-bottom: 0;
+        }
+        .guide {
+          gap: 56px;
+        }
+        .actions .btn {
+          width: 100%;
+        }
+        .navlinks {
+          gap: 16px;
         }
       }
     </style>
@@ -343,29 +674,52 @@
   <body>
     <div class="wrap">
       <nav>
-        <a class="logo" href="./">Fiducial Quote Fetcher</a>
-        <a class="link" href="#install">First launch</a>
+        <a class="brand" href="./">
+          <span class="mark" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M2 2h8M2 6h5M2 10h3"
+                stroke="#fff"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+          Fiducial Quote Fetcher
+        </a>
+        <div class="navlinks">
+          <a href="#download">Download</a>
+          <a href="#install">Install</a>
+        </div>
       </nav>
 
-      <header class="hero">
-        <h1>Fill insurer quote forms from the client record</h1>
+      <header class="hero" id="hero">
+        <span class="pill"
+          ><i class="live"></i><span id="pill">Desktop app · macOS and Windows</span></span
+        >
+        <h1>Insurer quote forms, filled from your client records</h1>
         <p class="sub">
-          Fiducial Quote Fetcher opens each insurer's portal, fills the quote form from a saved
-          client, and reads the premium back. The last button is always yours.
+          Automatically fills insurer quote forms using saved client records and retrieves premium
+          information. You remain in control of the final submission.
         </p>
         <div class="actions">
-          <a class="btn" id="primary" href="#downloads" hidden>Download</a>
-          <a class="quiet" id="other" href="#downloads" hidden></a>
-          <a class="quiet" id="all" href="#downloads">All downloads</a>
+          <a class="btn" id="primary" href="#download" hidden></a>
+          <a class="quiet" id="other" href="#download" hidden></a>
+          <a class="quiet" id="all" href="#download">All downloads</a>
         </div>
         <p class="meta" id="ver"></p>
       </header>
 
-      <div class="window" aria-label="A quote run, with sample data">
-        <div class="titlebar">Quote run · sample data</div>
+      <div
+        class="win"
+        id="win"
+        role="img"
+        aria-label="A quote run with sample data: a client record, the insurer form filled in, then the premium read back"
+      >
+        <div class="win-bar"><b>Quote run</b><span>sample data</span></div>
         <div class="run">
           <div class="col">
-            <p class="step">1 · Client record</p>
+            <p class="step"><i></i>1 · Client record</p>
             <dl>
               <div class="row">
                 <dt>Client</dt>
@@ -390,78 +744,211 @@
             </dl>
           </div>
           <div class="col">
-            <p class="step">2 · Insurer form, filled</p>
-            <div class="field"><small>Registration</small>MH 02 AB 1234</div>
-            <div class="field"><small>Make</small>Hyundai</div>
-            <div class="field"><small>Model</small>i20</div>
-            <div class="field"><small>Year</small>2021</div>
-            <div class="field"><small>Cover</small>Comprehensive</div>
+            <p class="step"><i></i>2 · Insurer form</p>
+            <div class="field">
+              <small>Registration</small><span class="v" data-type>MH 02 AB 1234</span>
+            </div>
+            <div class="field"><small>Make</small><span class="v" data-type>Hyundai</span></div>
+            <div class="field"><small>Model</small><span class="v" data-type>i20</span></div>
+            <div class="field"><small>Year</small><span class="v" data-type>2021</span></div>
+            <div class="field">
+              <small>Cover</small><span class="v" data-type>Comprehensive</span>
+            </div>
           </div>
           <div class="col">
-            <p class="step">3 · Premium, read back</p>
-            <div class="premium-label">Premium</div>
-            <div class="premium">₹ 12,480</div>
-            <div class="premium-label">Incl. GST</div>
+            <p class="step"><i></i>3 · Premium read back</p>
+            <div class="p-label">Premium</div>
+            <div class="premium" id="premium" data-to="12480">₹ 12,480</div>
+            <div class="p-label">Incl. GST</div>
             <div class="handoff">
-              <span class="dot"></span>
+              <i></i>
               <span>The app stops here. Saving, proposal and payment stay with you.</span>
             </div>
           </div>
         </div>
       </div>
 
-      <section id="downloads">
-        <h2>Download</h2>
-        <p class="lede">
-          Version 1 runs on Mac and Windows. Install it over the old one to update.
+      <section id="download">
+        <p class="eyebrow reveal">Download</p>
+        <h2 class="reveal" style="--i: 1">Choose your computer</h2>
+        <p class="lede reveal" style="--i: 2">
+          Install the new version over the old one to update. Clients, sign-ins and sessions are
+          kept.
         </p>
-        <div class="downloads">
-          <a href="downloads/Fiducial-Quote-Fetcher-mac-arm64.dmg" download>
-            macOS, Apple Silicon <span>.dmg</span>
-          </a>
-          <a href="downloads/Fiducial-Quote-Fetcher-mac-intel.dmg" download>
-            macOS, Intel <span>.dmg</span>
-          </a>
-          <a href="downloads/Fiducial-Quote-Fetcher-windows.exe" download>
-            Windows 10 and 11, 64-bit <span>.exe</span>
-          </a>
+        <div class="dl">
+          <div class="item reveal" data-os="mac-arm" style="--i: 0">
+            <div class="item-head">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+                />
+              </svg>
+              <span class="tag"><i></i>Detected</span>
+            </div>
+            <h3>macOS, Apple Silicon</h3>
+            <p class="for">M1, M2, M3 and newer</p>
+            <p class="file"><span>.dmg</span><span data-size></span></p>
+            <a class="btn" href="downloads/Fiducial-Quote-Fetcher-mac-arm64.dmg" download>
+              <span class="lbl">Download for Apple Silicon</span>
+            </a>
+          </div>
+          <div class="item reveal" data-os="mac-intel" style="--i: 1">
+            <div class="item-head">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+                />
+              </svg>
+              <span class="tag"><i></i>Detected</span>
+            </div>
+            <h3>macOS, Intel</h3>
+            <p class="for">Intel-based Macs</p>
+            <p class="file"><span>.dmg</span><span data-size></span></p>
+            <a class="btn" href="downloads/Fiducial-Quote-Fetcher-mac-intel.dmg" download>
+              <span class="lbl">Download for Intel</span>
+            </a>
+          </div>
+          <div class="item reveal" data-os="win" style="--i: 2">
+            <div class="item-head">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 5.4 10.4 4.4v7.1H3zM11.4 4.25 21 3v8.5h-9.6zM3 12.5h7.4v7.1L3 18.6zM11.4 12.5H21V21l-9.6-1.3z"
+                />
+              </svg>
+              <span class="tag"><i></i>Detected</span>
+            </div>
+            <h3>Windows</h3>
+            <p class="for">Windows 10 and 11, 64-bit</p>
+            <p class="file"><span>.exe</span><span data-size></span></p>
+            <a class="btn" href="downloads/Fiducial-Quote-Fetcher-windows.exe" download>
+              <span class="lbl">Download for Windows</span>
+            </a>
+          </div>
         </div>
+        <p class="dl-note">
+          Not sure which Mac you have? Choose the Apple menu, then About This Mac. A chip named
+          Apple M1 or newer is Apple Silicon. A processor named Intel is Intel.
+        </p>
       </section>
 
       <section id="install">
-        <h2>First launch</h2>
-        <p class="lede">
-          The app is not signed by Apple or Microsoft yet, so the first launch shows a warning.
-          These steps get past it.
-        </p>
-        <div class="steps">
+        <p class="eyebrow reveal">Install</p>
+        <h2 class="reveal" style="--i: 1">First launch</h2>
+        <div class="notice reveal" style="--i: 2" role="note">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.5 8-9V6z" />
+            <path d="M12 8v4.5M12 16h.01" />
+          </svg>
           <div>
-            <h3>macOS</h3>
+            <h3>This app is not code-signed yet</h3>
+            <p>
+              It is not signed by Apple or Microsoft, so your first launch may show an operating
+              system warning. This is expected. Follow the steps below for your computer to open it.
+            </p>
+          </div>
+        </div>
+
+        <div class="guide">
+          <div class="reveal">
+            <h3 class="plat">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+                />
+              </svg>
+              macOS
+            </h3>
             <ol>
-              <li>Open the .dmg and drag Fiducial Quote Fetcher to Applications.</li>
+              <li>Open the .dmg and drag <b>Fiducial Quote Fetcher</b> to <b>Applications</b>.</li>
               <li>
-                Open it. If macOS blocks it, go to System Settings, Privacy &amp; Security, and
-                choose Open Anyway.
+                Open it. If macOS blocks it, go to <b>System Settings</b>,
+                <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>.
               </li>
               <li>
-                If it says the app is damaged, run
-                <code
-                  >xattr -dr com.apple.quarantine "/Applications/Fiducial Quote Fetcher.app"</code
-                >
-                in Terminal, then open it.
+                If it says the app is damaged, run this in Terminal, then open it.
+                <div class="code">
+                  <code
+                    >xattr -dr com.apple.quarantine "/Applications/Fiducial Quote Fetcher.app"</code
+                  >
+                  <button class="copy" type="button" data-copy>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="9" width="12" height="12" rx="2" />
+                      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+                    </svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
               </li>
               <li>
-                When asked about the keychain (Safe Storage), choose Always Allow. It asks again
-                after each update.
+                When asked about the keychain (Safe Storage), choose <b>Always Allow</b>. It asks
+                again after each update.
               </li>
             </ol>
           </div>
-          <div>
-            <h3>Windows</h3>
+          <div class="reveal" style="--i: 1">
+            <h3 class="plat">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3 5.4 10.4 4.4v7.1H3zM11.4 4.25 21 3v8.5h-9.6zM3 12.5h7.4v7.1L3 18.6zM11.4 12.5H21V21l-9.6-1.3z"
+                />
+              </svg>
+              Windows
+            </h3>
             <ol>
               <li>Run the installer.</li>
               <li>
-                If SmartScreen says Windows protected your PC, choose More info, then Run anyway.
+                If SmartScreen says <b>Windows protected your PC</b>, choose <b>More info</b>, then
+                <b>Run anyway</b>.
               </li>
               <li>Install for your user, in the suggested folder.</li>
             </ol>
@@ -471,39 +958,194 @@
 
       <footer>Clients and sign-ins stay on your computer, encrypted.</footer>
     </div>
+    <span class="sr" id="live" aria-live="polite"></span>
 
     <script>
-      // Offer the visitor's own platform first. A browser cannot tell Apple Silicon from Intel,
-      // so a Mac visitor gets Apple Silicon with Intel as the quiet alternative.
-      var ua = navigator.userAgent;
-      var mac = /Mac/.test(ua) && !/iPhone|iPad/.test(ua);
-      var win = /Windows/.test(ua);
-      var primary = document.getElementById('primary');
-      var other = document.getElementById('other');
-      if (mac) {
-        primary.textContent = 'Download for macOS';
-        primary.href = 'downloads/Fiducial-Quote-Fetcher-mac-arm64.dmg';
-        other.textContent = 'Intel Mac';
-        other.href = 'downloads/Fiducial-Quote-Fetcher-mac-intel.dmg';
-        primary.hidden = other.hidden = false;
-      } else if (win) {
-        primary.textContent = 'Download for Windows';
-        primary.href = 'downloads/Fiducial-Quote-Fetcher-windows.exe';
-        primary.hidden = false;
-      }
-      if (primary.href.indexOf('downloads/') > -1) primary.setAttribute('download', '');
+      (function () {
+        var $ = function (s, r) {
+          return (r || document).querySelector(s);
+        };
+        var $$ = function (s, r) {
+          return Array.prototype.slice.call((r || document).querySelectorAll(s));
+        };
+        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var ua = navigator.userAgent;
+        var mac = /Mac/.test(ua) && !/iPhone|iPad/.test(ua);
+        var win = /Windows/.test(ua);
 
-      fetch('downloads/latest.json', { cache: 'no-store' })
-        .then(function (r) {
-          return r.ok ? r.json() : null;
-        })
-        .then(function (j) {
-          if (j && j.version) {
-            document.getElementById('ver').textContent =
-              'Version ' + j.version + ' · ' + j.published.slice(0, 10);
-          }
-        })
-        .catch(function () {});
+        // Offer the visitor's own platform first. A browser cannot tell Apple Silicon from
+        // Intel, so a Mac gets Apple Silicon as primary and both Mac downloads are marked.
+        var primary = $('#primary');
+        var other = $('#other');
+        if (mac) {
+          primary.textContent = 'Download for macOS';
+          primary.href = 'downloads/Fiducial-Quote-Fetcher-mac-arm64.dmg';
+          other.textContent = 'Intel Mac';
+          other.href = 'downloads/Fiducial-Quote-Fetcher-mac-intel.dmg';
+          primary.hidden = other.hidden = false;
+          $('[data-os="mac-arm"]').classList.add('here');
+          $('[data-os="mac-intel"]').classList.add('mac');
+        } else if (win) {
+          primary.textContent = 'Download for Windows';
+          primary.href = 'downloads/Fiducial-Quote-Fetcher-windows.exe';
+          primary.hidden = false;
+          $('[data-os="win"]').classList.add('here');
+        }
+        if (primary.href.indexOf('downloads/') > -1) primary.setAttribute('download', '');
+
+        // Version and release date: unchanged source, downloads/latest.json.
+        fetch('downloads/latest.json', { cache: 'no-store' })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (j) {
+            if (!j || !j.version) return;
+            var d = new Date(j.published);
+            var date = isNaN(d)
+              ? j.published.slice(0, 10)
+              : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+            $('#ver').textContent = 'Version ' + j.version + ' · released ' + date;
+            $('#pill').textContent = 'Version ' + j.version + ' · macOS and Windows';
+          })
+          .catch(function () {});
+
+        // File sizes: shown only when the server reports them.
+        $$('.item').forEach(function (it) {
+          fetch($('a.btn', it).getAttribute('href'), { method: 'HEAD' })
+            .then(function (r) {
+              var n = r.ok && parseInt(r.headers.get('content-length'), 10);
+              if (n > 0) $('[data-size]', it).textContent = ' · ' + Math.round(n / 1048576) + ' MB';
+            })
+            .catch(function () {});
+        });
+
+        // Downloading state: the browser owns the transfer, so this only confirms the click.
+        $$('a.btn[download]').forEach(function (a) {
+          a.addEventListener('click', function () {
+            var l = $('.lbl', a) || a;
+            var was = l.textContent;
+            l.textContent = 'Starting download';
+            a.classList.add('busy');
+            $('#live').textContent = 'Download started';
+            setTimeout(function () {
+              l.textContent = was;
+              a.classList.remove('busy');
+            }, 3000);
+          });
+        });
+
+        // Copy buttons for terminal commands.
+        $$('[data-copy]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var text = $('code', b.parentNode).textContent;
+            var done = function () {
+              $('span', b).textContent = 'Copied';
+              b.classList.add('ok');
+              $('#live').textContent = 'Command copied';
+              setTimeout(function () {
+                $('span', b).textContent = 'Copy';
+                b.classList.remove('ok');
+              }, 1600);
+            };
+            var fallback = function () {
+              var t = document.createElement('textarea');
+              t.value = text;
+              t.style.position = 'fixed';
+              t.style.opacity = '0';
+              document.body.appendChild(t);
+              t.select();
+              try {
+                document.execCommand('copy');
+                done();
+              } catch (e) {}
+              document.body.removeChild(t);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+              navigator.clipboard.writeText(text).then(done, fallback);
+            } else fallback();
+          });
+        });
+
+        if (calm) {
+          $$('.col').forEach(function (c) {
+            c.classList.add('on');
+          });
+          return;
+        }
+
+        // Reveal on scroll. The quote run plays once when the window comes into view.
+        document.documentElement.classList.add('anim');
+        $$('.hero > *').forEach(function (e, i) {
+          e.style.setProperty('--i', i);
+        });
+        requestAnimationFrame(function () {
+          $('#hero').classList.add('in');
+        });
+        var io = new IntersectionObserver(
+          function (es) {
+            es.forEach(function (e) {
+              if (!e.isIntersecting) return;
+              e.target.classList.add('in');
+              io.unobserve(e.target);
+              if (e.target.id === 'win') play();
+            });
+          },
+          { threshold: 0.2 },
+        );
+        $$('.reveal, #win').forEach(function (e) {
+          io.observe(e);
+        });
+
+        function play() {
+          var cols = $$('.col');
+          var fields = $$('[data-type]');
+          var prem = $('#premium');
+          var finals = fields.map(function (f) {
+            return f.textContent;
+          });
+          fields.forEach(function (f) {
+            f.textContent = '';
+          });
+          prem.textContent = '₹ 0';
+          cols[0].classList.add('on');
+          var t = 600;
+          setTimeout(function () {
+            cols[1].classList.add('on');
+          }, t);
+          fields.forEach(function (f, i) {
+            var chars = finals[i].split('');
+            var start = t;
+            setTimeout(function () {
+              f.parentNode.classList.add('typing');
+            }, start);
+            chars.forEach(function (c, k) {
+              setTimeout(
+                function () {
+                  f.textContent += c;
+                },
+                start + k * 28,
+              );
+            });
+            t += chars.length * 28;
+            setTimeout(function () {
+              f.parentNode.classList.remove('typing');
+            }, t);
+            t += 140;
+          });
+          setTimeout(function () {
+            cols[2].classList.add('on');
+            var to = +prem.getAttribute('data-to'),
+              begin = null;
+            requestAnimationFrame(function tick(ts) {
+              begin = begin || ts;
+              var p = Math.min((ts - begin) / 900, 1),
+                e = 1 - Math.pow(1 - p, 3);
+              prem.textContent = '₹ ' + Math.round(to * e).toLocaleString('en-IN');
+              if (p < 1) requestAnimationFrame(tick);
+            });
+          }, t + 200);
+        }
+      })();
     </script>
   </body>
 </html>
