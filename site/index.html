@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fiducial Quote Fetcher: download</title>
+    <style>
+      :root {
+        --ink: #16202e;
+        --muted: #5b6778;
+        --line: #dde3ea;
+        --brand: #1f5eff;
+        --bg: #f6f8fb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          16px/1.55 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+      }
+      main {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 56px 20px 72px;
+      }
+      h1 {
+        font-size: 2rem;
+        margin: 0 0 8px;
+      }
+      .lead {
+        color: var(--muted);
+        font-size: 1.1rem;
+        margin: 0 0 36px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 22px;
+      }
+      .card h2 {
+        font-size: 1.1rem;
+        margin: 0 0 4px;
+      }
+      .card p {
+        margin: 0 0 16px;
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+      .btn {
+        display: inline-block;
+        background: var(--brand);
+        color: #fff;
+        text-decoration: none;
+        padding: 10px 18px;
+        border-radius: 8px;
+        font-weight: 600;
+      }
+      .btn:hover {
+        filter: brightness(1.08);
+      }
+      .ver {
+        color: var(--muted);
+        font-size: 0.9rem;
+        margin: 20px 0 0;
+      }
+      h3 {
+        margin: 40px 0 8px;
+        font-size: 1.15rem;
+      }
+      ol,
+      ul {
+        padding-left: 1.2em;
+        margin: 0;
+      }
+      li {
+        margin: 6px 0;
+      }
+      code {
+        background: #eaeff6;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 0.9em;
+      }
+      .note {
+        background: #fff8e6;
+        border: 1px solid #f0dfa8;
+        border-radius: 10px;
+        padding: 14px 18px;
+        margin-top: 24px;
+        font-size: 0.95rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Fiducial Quote Fetcher</h1>
+      <p class="lead">
+        Fills each insurer's quote form from a saved client record and reads the premium back. You
+        always press the final button yourself.
+      </p>
+
+      <div class="cards">
+        <div class="card">
+          <h2>macOS, Apple Silicon</h2>
+          <p>M1, M2, M3 and newer Macs.</p>
+          <a class="btn" href="downloads/Fiducial-Quote-Fetcher-mac-arm64.dmg" download
+            >Download .dmg</a
+          >
+        </div>
+        <div class="card">
+          <h2>macOS, Intel</h2>
+          <p>Macs made before late 2020.</p>
+          <a class="btn" href="downloads/Fiducial-Quote-Fetcher-mac-intel.dmg" download
+            >Download .dmg</a
+          >
+        </div>
+        <div class="card">
+          <h2>Windows</h2>
+          <p>Windows 10 or 11, 64-bit.</p>
+          <a class="btn" href="downloads/Fiducial-Quote-Fetcher-windows.exe" download
+            >Download .exe</a
+          >
+        </div>
+      </div>
+      <p class="ver" id="ver"></p>
+
+      <div class="note">
+        The app is not signed by Apple or Microsoft yet, so the first launch shows a warning. The
+        steps below get past it.
+      </div>
+
+      <h3>Install on macOS</h3>
+      <ol>
+        <li>
+          Open the <code>.dmg</code> and drag <b>Fiducial Quote Fetcher</b> to <b>Applications</b>.
+        </li>
+        <li>
+          Open it. If macOS blocks it, go to <b>System Settings → Privacy &amp; Security</b> and
+          choose <b>Open Anyway</b>.
+        </li>
+        <li>
+          If it says the app "is damaged", run
+          <code>xattr -dr com.apple.quarantine "/Applications/Fiducial Quote Fetcher.app"</code> in
+          Terminal, then open it.
+        </li>
+        <li>
+          When asked about the keychain ("Safe Storage"), choose <b>Always Allow</b>. After an
+          update it asks again.
+        </li>
+      </ol>
+
+      <h3>Install on Windows</h3>
+      <ol>
+        <li>
+          Run the installer. If SmartScreen says "Windows protected your PC", choose
+          <b>More info</b>, then <b>Run anyway</b>.
+        </li>
+        <li>Install for your user, in the suggested folder.</li>
+      </ol>
+
+      <h3>Updating</h3>
+      <p>Install the new version over the old one. Clients, sign-ins and sessions are kept.</p>
+    </main>
+    <script>
+      fetch('downloads/latest.json', { cache: 'no-store' })
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .then(function (j) {
+          if (j && j.version) {
+            document.getElementById('ver').textContent =
+              'Latest version ' + j.version + ', released ' + j.published.slice(0, 10) + '.';
+          }
+        })
+        .catch(function () {});
+    </script>
+  </body>
+</html>
