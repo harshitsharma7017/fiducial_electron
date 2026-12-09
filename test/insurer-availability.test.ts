@@ -15,8 +15,8 @@ import { createQuoteService } from '../src/main/quotes/service';
 import { createLogger } from '../src/main/logging/logger';
 
 describe('paused insurers', () => {
-  it('are Star Health only, a known insurer (New India and Tata AIG are back)', () => {
-    expect([...PAUSED_INSURERS]).toEqual(['star-health']);
+  it('are Star Health and Royal Sundaram (9 December 2026), known insurers (New India and Tata AIG are back)', () => {
+    expect([...PAUSED_INSURERS]).toEqual(['star-health', 'royal-sundaram']);
     for (const id of PAUSED_INSURERS) {
       expect(INSURER_PORTALS.some((p) => p.id === id)).toBe(true);
     }
@@ -29,6 +29,7 @@ describe('paused insurers', () => {
     expect(isInsurerNamePaused('New India Assurance')).toBe(false);
     expect(isInsurerNamePaused('New India')).toBe(false);
     expect(isInsurerNamePaused('Star Health')).toBe(true);
+    expect(isInsurerNamePaused('Royal Sundaram')).toBe(true);
     expect(isInsurerNamePaused('Tata AIG')).toBe(false);
     expect(isInsurerNamePaused('United India')).toBe(false);
     expect(isInsurerNamePaused('ICICI Lombard')).toBe(false);

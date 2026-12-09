@@ -263,7 +263,8 @@ describe('the insurer service', () => {
     // What an OTP sign-in saves, for the save form; nothing for a password sign-in.
     expect(list.portals.find((p) => p.id === 'go-digit')?.otpSignInId).toBe('mobile');
     expect(list.portals.find((p) => p.id === 'tata-aig')?.otpSignInId).toBe('email');
-    expect(list.portals.find((p) => p.id === 'royal-sundaram')?.otpSignInId).toBeNull();
+    // Royal Sundaram is paused (9 December 2026): not listed.
+    expect(list.portals.find((p) => p.id === 'royal-sundaram')).toBeUndefined();
     expect(JSON.stringify(list)).not.toContain(LOGIN.username);
     expect(JSON.stringify(list)).not.toContain(LOGIN.password);
     expect(ipcContract['insurers:list'].response.safeParse(list).success).toBe(true);
@@ -328,13 +329,14 @@ describe('the insurer service', () => {
     expect(credentials.calls).toEqual(['save:tata-aig', 'save:go-digit']);
   });
 
-  it("opens Royal Sundaram's own sign-in address in the normal browser, and saves no sign-in for it", async () => {
+  it('does not open Royal Sundaram while it is paused (9 December 2026), and saves no sign-in for it', async () => {
     const { insurers, credentials, opened, external } = service(true);
-    await insurers.openPortal('royal-sundaram');
-    expect(external).toEqual(['https://ilounge.royalsundaram.in/iPolicyMotor/login']);
+    await expect(insurers.openPortal('royal-sundaram')).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    });
+    expect(external).toEqual([]);
     expect(opened).toEqual([]);
-    const view = (await insurers.list()).portals.find((p) => p.id === 'royal-sundaram');
-    expect(view).toMatchObject({ openInBrowser: true, automation: 'manual' });
+    expect((await insurers.list()).portals.find((p) => p.id === 'royal-sundaram')).toBeUndefined();
     await expect(insurers.saveLogin({ id: 'royal-sundaram', ...LOGIN })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     });
@@ -342,7 +344,7 @@ describe('the insurer service', () => {
     // Every other portal still opens in the app.
     await insurers.openPortal('new-india');
     expect(opened).toEqual(['new-india']);
-    expect(external).toHaveLength(1);
+    expect(external).toHaveLength(0);
   });
 
   it('reports an unavailable vault without failing the list', async () => {

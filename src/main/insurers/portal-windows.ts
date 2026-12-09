@@ -49,7 +49,7 @@ import {
 } from '../../shared/insurers/portals';
 import type { Logger } from '../logging/logger';
 import type { PortalHost, PortalPage } from './portal-host';
-import { keptStorageSchema, type KeptStorage, type SessionKeeper } from './session-keeper';
+import { fitStorage, type KeptStorage, type SessionKeeper } from './session-keeper';
 import { hardenSession, setNavigationRule, setSessionPolicy } from '../security/navigation-policy';
 import { originOf, schemeOf } from '../security/origins';
 import { LOCKED_DOWN } from '../security/web-preferences';
@@ -114,8 +114,7 @@ async function readSessionStorage(wc: WebContents): Promise<KeptStorage | null> 
     const taken = (await wc.executeJavaScriptInIsolatedWorld(STORAGE_WORLD, [
       { code: `(${takeSessionStorage.toString()})()` },
     ])) as unknown;
-    const parsed = keptStorageSchema.safeParse(taken);
-    return parsed.success ? parsed.data : null;
+    return fitStorage(taken);
   } catch {
     return null;
   }
@@ -321,7 +320,16 @@ export function createPortalWindows(deps: {
             reopenStorage.set(portal.id, kept.storage);
           }
         }
-        if (kept) deps.logger.info('insurer.session-restored', { insurer: portal.id });
+        // How much was put back (counts only): a portal that signs out after a restart shows here
+        // whether its session storage was kept.
+        if (kept) {
+          deps.logger.info('insurer.session-restored', {
+            insurer: portal.id,
+            keptCookies: kept.cookies,
+            keptStorageItems: kept.storage?.items.length ?? 0,
+            resumed: !!reopenAt.get(portal.id),
+          });
+        }
       }
     }
   })().catch(() => undefined);

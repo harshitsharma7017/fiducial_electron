@@ -123,6 +123,11 @@ const FIELD_SCHEMAS = {
   discarded: z.number().int().min(0).max(100),
   closedTabs: z.number().int().min(0).max(1000),
   sentHome: z.number().int().min(0).max(100),
+  /** What an insurer session put back after a restart (counts only, never the cookies or items). */
+  keptCookies: z.number().int().min(0).max(1000),
+  keptStorageItems: z.number().int().min(0).max(1000),
+  /** Whether the insurer's window reopens on the page it was on (else its sign-in page). */
+  resumed: z.boolean(),
 } as const;
 
 export type LogFields = { [K in keyof typeof FIELD_SCHEMAS]?: z.infer<(typeof FIELD_SCHEMAS)[K]> };

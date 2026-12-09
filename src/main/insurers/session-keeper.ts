@@ -40,12 +40,48 @@ const keptCookieSchema = z.strictObject({
 });
 type KeptCookie = z.infer<typeof keptCookieSchema>;
 
+/**
+ * How much of a tab's session storage is kept. Chromium allows about 10 MB a site, so a portal's
+ * token can sit beside large items (menus, profiles): one large item used to make the whole
+ * storage be dropped (Tata AIG, 9 December 2026: signed out after every restart). An item over the
+ * limits is now left out alone, and the rest is kept.
+ */
+const STORAGE_KEY_MAX = 1024;
+const STORAGE_VALUE_MAX = 4_000_000;
+const STORAGE_ITEMS_MAX = 1000;
+
 /** A tab's session storage for one origin, as kept. */
 export const keptStorageSchema = z.strictObject({
   origin: z.string().regex(/^https:\/\/[a-z0-9.-]+(:\d+)?$/),
-  items: z.array(z.tuple([z.string().max(256), z.string().max(65_536)])).max(200),
+  items: z
+    .array(z.tuple([z.string().max(STORAGE_KEY_MAX), z.string().max(STORAGE_VALUE_MAX)]))
+    .max(STORAGE_ITEMS_MAX),
 });
 export type KeptStorage = z.infer<typeof keptStorageSchema>;
+
+/**
+ * A page's session storage as it can be kept: the items within the limits (an item over them is
+ * left out, never the whole storage), or null when there is nothing to keep.
+ */
+export function fitStorage(taken: unknown): KeptStorage | null {
+  if (typeof taken !== 'object' || taken === null) return null;
+  const { origin, items } = taken as { origin?: unknown; items?: unknown };
+  if (!Array.isArray(items)) return null;
+  const fitting = items
+    .filter(
+      (item): item is [string, string] =>
+        Array.isArray(item) &&
+        item.length === 2 &&
+        typeof item[0] === 'string' &&
+        typeof item[1] === 'string' &&
+        item[0].length <= STORAGE_KEY_MAX &&
+        item[1].length <= STORAGE_VALUE_MAX,
+    )
+    .slice(0, STORAGE_ITEMS_MAX);
+  if (fitting.length === 0) return null;
+  const parsed = keptStorageSchema.safeParse({ origin, items: fitting });
+  return parsed.success ? parsed.data : null;
+}
 
 const fileSchema = z.strictObject({
   version: z.literal(1),
@@ -78,7 +114,7 @@ export interface SessionKeeper {
   restore(
     id: string,
     jar: CookieJar,
-  ): Promise<{ lastUrl: string | null; storage: KeptStorage | null } | null>;
+  ): Promise<{ lastUrl: string | null; storage: KeptStorage | null; cookies: number } | null>;
   /** Deletes what was kept for the insurer. */
   forget(id: string): void;
 }
@@ -133,12 +169,11 @@ export function createSessionKeeper(dir: string, backend: SecretBackend): Sessio
         if (forgotten.has(id)) return;
         if (!(await backend.isAsyncEncryptionAvailable())) return; // never written in the clear
         const cookies = sessionCookies(await jar.get({}));
-        const kept = storage ? keptStorageSchema.safeParse(storage) : null;
         const text = JSON.stringify({
           version: 1,
           lastUrl,
           cookies,
-          storage: kept?.success ? kept.data : null,
+          storage: fitStorage(storage),
         });
         const sealed = await backend.encryptStringAsync(text);
         if (forgotten.has(id)) return; // signed out while this was being sealed
@@ -164,7 +199,11 @@ export function createSessionKeeper(dir: string, backend: SecretBackend): Sessio
         for (const cookie of parsed.data.cookies) {
           await jar.set(toSetDetails(cookie)).catch(() => undefined);
         }
-        return { lastUrl: parsed.data.lastUrl, storage: parsed.data.storage ?? null };
+        return {
+          lastUrl: parsed.data.lastUrl,
+          storage: parsed.data.storage ?? null,
+          cookies: parsed.data.cookies.length,
+        };
       } catch {
         keeper.forget(id);
         return null;

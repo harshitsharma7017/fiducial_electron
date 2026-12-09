@@ -1,5 +1,5 @@
-// Runs Tata AIG's motor automation (bundled real code) against local copies of its Two Wheeler,
-// Private Car and Standalone CPA pages (tata-form.cjs), and checks what was entered, that only
+// Runs Tata AIG's motor automation (bundled real code) against local copies of its PC Single Click
+// Quote, Private Car, Two Wheeler and Standalone CPA pages (tata-form.cjs), and checks what was entered, that only
 // Tata's look-ups were pressed, and how each run ends. Contacts no insurer: the pages are served
 // from 127.0.0.1. Exits 0 only if every check passes. Started by `npm run test:nia -- tata`.
 const http = require('node:http');
@@ -42,6 +42,9 @@ const READ = `({
   fetched: window.__fetched ?? null,
   pressed: window.__pressed ?? null,
   engine: !!document.querySelector('#engineNo'),
+  newVehicle: window.__new ?? null,
+  plan: window.__plan ?? null,
+  route: location.pathname,
 })`;
 
 const CASES = [
@@ -55,20 +58,96 @@ const CASES = [
     toDo: ['pincode', 'Previous Policy'],
   },
   {
-    name: "Private Car: Tata's wrong-class answer to Fetch Details is passed on",
+    name: 'Two Wheeler, a new one: "I don\'t have a registration number", then handed over',
+    vehicle: { ...BIKE, condition: 'new', quoteDetails: {} },
+    run: { product: 'two-wheeler' },
+    outcome: 'handed-over',
+    message: 'new-vehicle form is open',
+    expect: { newVehicle: true, fetched: 0, pressed: [] },
+    toDo: ["The new two-wheeler's details"],
+  },
+  {
+    name: 'Two Wheeler, a Bharat series number: the form left open with what to enter, nothing fetched',
+    vehicle: { ...BIKE, quoteDetails: { registrationNumber: '22BH1234AA' } },
+    run: { product: 'two-wheeler' },
+    outcome: 'handed-over',
+    expect: { fetched: 0, newVehicle: false, pressed: [] },
+    toDo: ['Bharat registration number'],
+  },
+  {
+    name: "PC Single Click Quote: Tata's wrong-class answer to Fetch Details is passed on",
     vehicle: CAR,
-    run: { product: 'private-car' },
+    run: { product: 'pc-single-click' },
     outcome: 'handed-over',
     step: 'Fetch Details',
     message: 'Invalid vehicle class',
     expect: { reg: 'UP19AB1234', fetched: 1, pressed: [] },
   },
   {
-    name: 'Private Car: with no message from Tata, the form is handed over',
+    name: 'PC Single Click Quote: with no message from Tata, the form is handed over',
     vehicle: { ...CAR, quoteDetails: { registrationNumber: 'MH12AB1234' } },
+    run: { product: 'pc-single-click' },
+    outcome: 'handed-over',
+    message: 'Tata has looked the vehicle up',
+    expect: { reg: 'MH12AB1234', fetched: 1, pressed: [] },
+  },
+  {
+    name: 'PC Single Click Quote, a new car: refused before anything is touched',
+    vehicle: { ...CAR, condition: 'new' },
+    run: { product: 'pc-single-click' },
+    outcome: 'refused',
+    expect: { fetched: null },
+  },
+  {
+    name: 'Private Car: the number in four boxes and Fetch Vehicle Details, then handed over',
+    vehicle: { ...CAR, quoteDetails: { registrationNumber: 'MH 12 AB 1234' } },
     run: { product: 'private-car' },
     outcome: 'handed-over',
-    expect: { reg: 'MH12AB1234', fetched: 1, pressed: [] },
+    message: 'Get IDV and Premium',
+    expect: {
+      reg: 'MH 12 AB 1234',
+      fetched: 1,
+      newVehicle: false,
+      pressed: [],
+      route: '/ipdsv2/motor/privatecar-fwplan/',
+    },
+    toDo: ['previous policy'],
+  },
+  {
+    name: 'Private Car, a new car: "I don\'t have registration number", then handed over',
+    vehicle: { ...CAR, condition: 'new', quoteDetails: {} },
+    run: { product: 'private-car' },
+    outcome: 'handed-over',
+    message: 'New Business, Individual, Package',
+    expect: {
+      newVehicle: true,
+      fetched: 0,
+      pressed: [],
+      plan: { business_type: 'New Business', customer_type: 'Individual', policy_plan: 'Package' },
+    },
+    toDo: ['press Proceed yourself', "The new car's details"],
+  },
+  {
+    name: 'Private Car, a new car on liability cover: Standalone TP',
+    vehicle: { ...CAR, condition: 'new', quoteDetails: { cover: 'liability' } },
+    run: { product: 'private-car' },
+    outcome: 'handed-over',
+    expect: {
+      pressed: [],
+      plan: {
+        business_type: 'New Business',
+        customer_type: 'Individual',
+        policy_plan: 'Standalone TP',
+      },
+    },
+  },
+  {
+    name: 'Private Car with no registration number saved: the form left open for it',
+    vehicle: { ...CAR, quoteDetails: {} },
+    run: { product: 'private-car' },
+    outcome: 'handed-over',
+    expect: { fetched: 0, newVehicle: false },
+    toDo: ['Registration number: enter it'],
   },
   {
     name: 'Standalone CPA: Plan Details opened and handed over, Proceed never pressed',
@@ -76,7 +155,8 @@ const CASES = [
     run: { product: 'sacpa' },
     outcome: 'handed-over',
     expect: { pressed: [] },
-    toDo: ['Proceed creates a quote'],
+    message: 'only after the customer, nominee and vehicle pages',
+    toDo: ['Tata shows no premium yet', 'creates a quote'],
   },
   {
     name: 'not signed in (the page shows no form): refused',
@@ -87,9 +167,9 @@ const CASES = [
     message: 'not signed in',
   },
   {
-    name: 'a new two-wheeler on Two Wheeler: refused before anything is touched',
-    vehicle: { ...BIKE, condition: 'new' },
-    run: { product: 'two-wheeler' },
+    name: 'a two-wheeler on Private Car: refused before anything is touched',
+    vehicle: BIKE,
+    run: { product: 'private-car' },
     outcome: 'refused',
     expect: { fetched: null },
   },
@@ -102,7 +182,8 @@ app.whenReady().then(async () => {
   installNavigationPolicy(createLogger([]));
   const urls = {
     'two-wheeler': `${origin}/ipdsv2/motor/twowheeler/#/twowheeler/createProposal`,
-    'private-car': `${origin}/ipdsv2/motor/privatecar/#/singlecarjourney`,
+    'pc-single-click': `${origin}/ipdsv2/motor/privatecar/#/singlecarjourney`,
+    'private-car': `${origin}/ipdsv2/customerdiary/#/customerDetails/existing`,
     sacpa: `${origin}/ipdsv2/motor/sacpa/#/motor-sacpa/plan-details/new`,
   };
   let failures = 0;

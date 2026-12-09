@@ -933,6 +933,15 @@ needed:
 
   Lasting cookies, site storage and the 12-hour clock are kept on disk as before. Expired sessions
   are wiped at start-up.
+  - **Large session storage (9 December 2026).** Tata AIG signed out after every restart. The
+    cookies were put back, but Tata then showed its login page. Until then, one session-storage
+    item over 64 KB (or more than 200 items) made the app keep none of the page's session storage,
+    and so lose a token kept beside it. Now:
+    - only an item over the new limits is left out (4 million characters an item, 1,000 items);
+      the rest is kept;
+    - `insurer.session-restored` logs how much was put back, as counts only (`keptCookies`,
+      `keptStorageItems`, `resumed`), so a portal that still signs out can be told apart.
+    - **Not yet confirmed** on Tata's live site.
 - **Kept signed in while the advisor is away** (decision of 5 November 2026, replacing "the app
   does not keep sessions alive artificially"; `src/main/insurers/session-alive.ts`). Portals end
   idle sessions in two ways, and the app answers both while a session runs and the portal is past
@@ -1265,7 +1274,8 @@ is "Travel insurance quotes compared". HDFC's and ICICI's own travel drawers sta
 
 ## Paused insurers: New India, Star Health, Tata AIG (26 November 2026)
 
-(New India came back on 1 December 2026, Tata AIG on 8 December 2026: see the sections below.)
+(New India came back on 1 December 2026, Tata AIG on 8 December 2026: see the sections below.
+Royal Sundaram was paused on 9 December 2026: see its section.)
 
 Taken out of the product "such that they can be brought back any time": one list, `PAUSED_INSURERS` in
 `src/shared/insurers/availability.ts`. A paused insurer is not listed on Insurer portals, its products are left out of
@@ -1351,6 +1361,15 @@ past the firewall. Filling it in the app's window (user ID first, then the passw
 the agent's `usernameFirst` path, still covered by `run.mjs stepped`) can come back if Royal
 Sundaram allows the app.
 
+**Paused (9 December 2026).** The request: "remove royal sundaram". Royal Sundaram is in
+`PAUSED_INSURERS`:
+- it is no longer listed on Insurer portals;
+- asking to open it is refused. Since then, any paused insurer's portal is refused, not only
+  hidden;
+- nothing is deleted. Its registry entry, sign-in agent path and tests stay.
+
+To bring it back, take `royal-sundaram` out of `PAUSED_INSURERS`. It had no quote automation.
+
 ## New India: all eight motor forms (8 December 2026)
 
 From the recording `new-india-2026-12-08T06-40-23-972Z` (every motor product opened from the
@@ -1401,24 +1420,53 @@ address.
 
 ## Tata AIG: motor products (9 December 2026)
 
-From the recording `tata-aig-2026-12-09T06-12-17-809Z` (Motor, "5 Products"; three opened). The
-product tiles' clicks were not recorded, so each run opens the product's page by its address in
-Tata AIG's signed-in tab (`TATA_MOTOR_URLS`, `src/shared/insurers/tata.ts`; run in
-`src/main/quotes/run-tata-motor.ts`). The vehicle's panel and Compare quotes offer:
+From the recording `tata-aig-2026-12-09T06-12-17-809Z`. Tata's Motor page shows four tiles, and
+all four are offered (request: "implement all Tata AIG motor quotes"). The tiles' clicks were not
+recorded, so each run opens the product's page by its address in Tata AIG's signed-in tab
+(`TATA_MOTOR_URLS`, `src/shared/insurers/tata.ts`; run in `src/main/quotes/run-tata-motor.ts`).
 
-| Product | Offered for | What the app does |
+The vehicle's panel and Compare quotes offer:
+
+| Product (Tata's tile) | Offered for | What the app does |
 | --- | --- | --- |
-| Two Wheeler | registered two-wheelers | the saved registration number in Tata's four boxes, Fetch vehicle details (Tata fills the vehicle in from Vahan), then hands over: the advisor checks the pincode, previous policy and start date and presses Get IDV and Premium; the app reads "Policy Premium" |
-| Private Car | registered private cars | the registration number and Fetch Details; Tata's answer is passed on (recorded: "Invalid vehicle class, please check your registration no."); the rest was not recorded and is the advisor's |
-| Standalone CPA | every vehicle | opens Plan Details (its defaults as recorded) for the advisor |
+| PC Single Click Quote (`singlecarjourney`) | registered private cars | enters the registration number in its one box and presses Fetch Details. Tata's answer is passed on (recorded: "Invalid vehicle class, please check your registration no."). |
+| Private Car (Customer Details, then **Quick Quote**, then `fwplan`) | private cars, registered or new | registered: enters the number in Tata's four boxes and presses Fetch Vehicle Details. New: presses "I don't have registration number", then fills the new car's Plan Details (below). |
+| Two Wheeler (`createProposal`) | two-wheelers, registered or new | enters the number in Tata's four boxes and presses Fetch vehicle details; Tata fills the vehicle in from Vahan. For a new one, presses "I don't have a registration number". |
+| Standalone CPA | every vehicle | opens Plan Details (its defaults as recorded) for the advisor. Tata shows no premium there: Proceed creates a quote on Tata's side, then asks for the customer, a nominee and the vehicle, and the premium comes only after them. The message says so (kept as a hand-over at Plan Details, decision of 9 December 2026). |
 
-The app presses only Tata's look-ups (Fetch vehicle details, Fetch Details). It never presses Get
-IDV and Premium, Proceed or Next: Standalone CPA's Proceed creates a quote on Tata's side and asks
-for the customer, nominee and vehicle (a proposal). New vehicles ("I don't have a registration
-number") and Bharat series numbers were not recorded and are refused before anything is touched;
-the two products not opened in the recording are not offered.
+Every run then hands the form over. The advisor finishes it and presses **Get IDV and Premium**.
+The app reads "Policy Premium" (recorded on Two Wheeler), or the usual premium captions on the car
+forms.
+
+**Private Car: Quick Quote and the new car's Plan Details** (recording
+`tata-aig-2026-12-09T10-20-06-743Z`). Private Car opens Tata's Customer Details page. The app
+presses **Quick Quote**, which skips the customer search; Customer Details' **Fetch** searches for a
+customer and is never pressed (request: "instead of fetch let's go to quick quote"). For a new car,
+after "I don't have registration number", Tata shows Plan Details. The app sets:
+- New Business;
+- customer type Individual (the advisor changes it for a company-owned car);
+- the policy plan: Package, or Standalone TP when the vehicle's saved cover is liability.
+
+It never presses **Proceed**. The new car's vehicle details come after Proceed and were not
+recorded, so they are the advisor's.
+
+**Fills what it can.** A registration number that is missing, or a Bharat series number that
+doesn't fit Tata's four boxes, does not stop the run. The form is opened and the advisor is told
+what to enter. Only PC Single Click Quote, which is only a look-up by number, needs a saved number.
+
+**Two things are inferred, not recorded:**
+- **Which tile opens which page.** The single-box page is taken to be PC Single Click Quote, from
+  its address (`singlecarjourney`) and its one-click look-up. The advisor reached the four-box
+  `fwplan` page through Tata's Customer Details page (Private Car). It loaded by itself, with its
+  own lists and without creating anything, so the app opens it directly.
+- **What follows a car's look-up, or the new-vehicle switch.** This was not recorded; those
+  details are left to the advisor.
+
+The app presses only Tata's look-ups (Fetch …) and its new-vehicle switch. It never presses Get
+IDV and Premium, Proceed or Next. Standalone CPA's Proceed creates a quote on Tata's side and asks
+for the customer, nominee and vehicle (a proposal).
 
 `hasText` gained `anywhere` (any shown element, for Tata's toasts).
 
 Checked: unit tests `test/tata-motor.test.ts` (4); `npm run test:nia -- tata` on local copies of
-the three pages (6 of 6). Not checked yet: a live run on Tata AIG.
+the four pages (12 of 12). Not checked yet: a live run on Tata AIG.

@@ -875,10 +875,10 @@ function DigitMotorSection(props: { vehicle: VehicleSummary }): React.JSX.Elemen
 }
 
 /**
- * Tata AIG: its motor products on its producer site (src/main/quotes/run-tata-motor.ts). Two
- * Wheeler and Private Car start from the saved registration number (Tata looks the vehicle up);
- * Standalone CPA opens its Plan Details. The advisor finishes the form and presses Tata's premium
- * button; the app reads the premium.
+ * Tata AIG: its motor products on its producer site (src/main/quotes/run-tata-motor.ts). PC Single
+ * Click Quote, Private Car and Two Wheeler start from the saved registration number (Tata looks the
+ * vehicle up), or Tata's new-vehicle form; Standalone CPA opens its Plan Details. The advisor
+ * finishes the form and presses Tata's premium button; the app reads the premium.
  */
 function TataMotorSection(props: {
   vehicle: VehicleSummary;
@@ -907,10 +907,10 @@ function TataMotorSection(props: {
         <strong>Tata AIG, motor.</strong> Sign in to Tata AIG. The app opens its {name} form
         {chosen === 'sacpa'
           ? ' (Plan Details) for you to fill and proceed'
-          : ", enters the vehicle's saved registration number and presses Fetch, so Tata fills the vehicle in"}
-        ; you finish the form and press Tata&rsquo;s premium button, and the app reads the premium.
-        {vehicle.condition === 'new' &&
-          ' A new vehicle is offered Standalone CPA only (Tata’s new-vehicle form was not recorded).'}
+          : vehicle.condition === 'new'
+            ? ' and switches it to a new vehicle (no registration number yet)'
+            : ", enters the vehicle's saved registration number and presses Fetch, so Tata fills the vehicle in"}
+        ; you finish the form and press Get IDV and Premium, and the app reads the premium.
       </p>
       <div className="insurer-actions">
         <button type="button" disabled={busy} onClick={() => void run()}>

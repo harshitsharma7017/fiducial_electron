@@ -79,6 +79,7 @@ describe('the insurer session keeper', () => {
     expect(await keeper.restore('united-india', restored)).toEqual({
       lastUrl: HOME,
       storage: null,
+      cookies: 1,
     });
     expect(restored.set_).toEqual([
       {
@@ -120,6 +121,33 @@ describe('the insurer session keeper', () => {
     expect(await createSessionKeeper(dir, fakeBackend()).restore('icici-lombard', jar())).toEqual({
       lastUrl: NYSA,
       storage,
+      cookies: 0,
+    });
+  });
+
+  it('keeps the sign-in beside a large item, leaving out only an item over the limits (Tata AIG, 9 December 2026)', async () => {
+    const dir = freshDir();
+    const TATA = 'https://sellonline.example.test/ipdsv2/login/#/allapplication';
+    const menus = 'm'.repeat(300_000); // used to drop the whole storage (over 64 KB)
+    const huge = 'h'.repeat(4_000_001);
+    await createSessionKeeper(dir, fakeBackend()).save('tata-aig', jar([]), TATA, {
+      origin: 'https://sellonline.example.test',
+      items: [
+        ['token', 'synthetic-token'],
+        ['menus', menus],
+        ['huge', huge],
+      ],
+    });
+    expect(await createSessionKeeper(dir, fakeBackend()).restore('tata-aig', jar())).toEqual({
+      lastUrl: TATA,
+      storage: {
+        origin: 'https://sellonline.example.test',
+        items: [
+          ['token', 'synthetic-token'],
+          ['menus', menus],
+        ],
+      },
+      cookies: 0,
     });
   });
 
@@ -130,7 +158,11 @@ describe('the insurer session keeper', () => {
       origin: 'http://nysa.example.test',
       items: [['dashboardToken', 'x']],
     });
-    expect(await keeper.restore('icici-lombard', jar())).toEqual({ lastUrl: HOME, storage: null });
+    expect(await keeper.restore('icici-lombard', jar())).toEqual({
+      lastUrl: HOME,
+      storage: null,
+      cookies: 0,
+    });
   });
 
   it('writes nothing when the OS key is unavailable', async () => {

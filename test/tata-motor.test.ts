@@ -16,16 +16,23 @@ const BIKE = vehicleSchema.parse({
 });
 
 describe('Tata AIG motor', () => {
-  it('offers Two Wheeler or Private Car for a registered vehicle, Standalone CPA for every vehicle', () => {
+  it("offers Tata's four motor tiles by the vehicle (9 December 2026), Standalone CPA for every vehicle", () => {
     expect(tataMotorProductsFor({ vehicleClass: 'two-wheeler', condition: 'pre-owned' })).toEqual([
       'two-wheeler',
       'sacpa',
     ]);
+    expect(tataMotorProductsFor({ vehicleClass: 'two-wheeler', condition: 'new' })).toEqual([
+      'two-wheeler',
+      'sacpa',
+    ]);
     expect(tataMotorProductsFor({ vehicleClass: 'private-car', condition: 'pre-owned' })).toEqual([
+      'pc-single-click',
       'private-car',
       'sacpa',
     ]);
+    // PC Single Click Quote looks the car up by its number: a registered car only.
     expect(tataMotorProductsFor({ vehicleClass: 'private-car', condition: 'new' })).toEqual([
+      'private-car',
       'sacpa',
     ]);
     expect(tataMotorProductsFor({ vehicleClass: 'goods-public', condition: 'pre-owned' })).toEqual([
@@ -39,24 +46,31 @@ describe('Tata AIG motor', () => {
     }
   });
 
-  it('needs a registration number Tata can take, before touching anything', () => {
+  it('refuses only a product that does not fit, or PC Single Click Quote without a number', () => {
+    const CAR = { ...BIKE, vehicleClass: 'private-car' as const };
     expect(tataMotorProblems(BIKE, { product: 'two-wheeler' })).toEqual([]);
     expect(tataMotorProblems(BIKE, { product: 'sacpa' })).toEqual([]);
-    expect(tataMotorProblems({ ...BIKE, quoteDetails: {} }, { product: 'two-wheeler' })[0]).toMatch(
-      /Add the registration number/,
+    // The four-box forms open for the advisor without a number, or with a Bharat series number.
+    expect(tataMotorProblems({ ...BIKE, quoteDetails: {} }, { product: 'two-wheeler' })).toEqual(
+      [],
     );
     expect(
       tataMotorProblems(
         { ...BIKE, quoteDetails: { registrationNumber: '22BH1234AA' } },
         { product: 'two-wheeler' },
-      )[0],
-    ).toMatch(/does not fit/);
-    expect(tataMotorProblems(BIKE, { product: 'private-car' })[0]).toMatch(
-      /registered private car/,
+      ),
+    ).toEqual([]);
+    expect(tataMotorProblems({ ...BIKE, condition: 'new' }, { product: 'two-wheeler' })).toEqual(
+      [],
     );
-    expect(tataMotorProblems({ ...BIKE, condition: 'new' }, { product: 'two-wheeler' })[0]).toMatch(
-      /new-vehicle form was not recorded/,
-    );
+    expect(tataMotorProblems(BIKE, { product: 'private-car' })[0]).toMatch(/not offered/);
+    expect(tataMotorProblems(CAR, { product: 'pc-single-click' })).toEqual([]);
+    expect(
+      tataMotorProblems({ ...CAR, quoteDetails: {} }, { product: 'pc-single-click' })[0],
+    ).toMatch(/Add the registration number/);
+    expect(
+      tataMotorProblems({ ...CAR, condition: 'new' }, { product: 'pc-single-click' })[0],
+    ).toMatch(/registered car only/);
   });
 
   it('a request names the vehicle and the product, nothing else', () => {

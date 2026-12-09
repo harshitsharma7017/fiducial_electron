@@ -136,7 +136,8 @@ export function createInsurerService(deps: {
     openPortal: async (id) => {
       requireEnabled();
       const portal = findPortal(id);
-      if (!portal) throw new AppException('VALIDATION_FAILED');
+      // A paused insurer is not opened either (shared/insurers/availability.ts).
+      if (!portal || isInsurerPaused(portal.id)) throw new AppException('VALIDATION_FAILED');
       // Only the registry's own sign-in address, never one from the renderer.
       if (portal.openInBrowser) {
         await deps.openExternal(portal.startUrl);
